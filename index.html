@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minimarket Admin</title>
+<style>
+body{font:16px system-ui;margin:0;background:#f3f6f4;color:#17231f}header{background:#123b32;color:white;padding:22px}main{max-width:900px;margin:20px auto;padding:0 14px}.card{background:white;border:1px solid #dce5df;border-radius:14px;padding:17px;margin:14px 0}input,select,button{font:inherit;padding:11px;border:1px solid #cbd8d0;border-radius:8px;max-width:100%}input,select{width:100%;margin:5px 0 12px;box-sizing:border-box}button{background:#123b32;color:white;border:0;cursor:pointer;margin:4px}button.alt{background:#e5eee8;color:#123b32}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hidden{display:none}.muted{color:#65736c;font-size:13px}.shop{padding:12px;border:1px solid #dce5df;border-radius:10px;margin:10px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd;font-size:14px}@media(max-width:600px){.row{grid-template-columns:1fr}}
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head>
+<body><header><h2>Minimarket • Registro Corrispettivi</h2>Admin e gestione negozi</header><main>
+<div class="card"><b>সংযোগ:</b> Supabase Project সংযুক্ত করার জন্য এই সংস্করণ তৈরি। Publishable key প্রকাশ্য client key; Secret/Service Role key কখনো এখানে দেবেন না।</div>
+<section id="login" class="card"><h3>Admin Login</h3><form id="loginForm">ইমেইল<input id="email" type="email" value="saifulhossain129@gmail.com" required>পাসওয়ার্ড<input id="password" type="password" required><button>লগইন</button></form><button class="alt" id="reset">পাসওয়ার্ড রিসেট লিংক পাঠান</button><p id="loginMsg" class="muted"></p><p class="muted">Admin user আগে Supabase → Authentication → Users-এ তৈরি থাকতে হবে।</p></section>
+<section id="app" class="hidden">
+<div class="card"><span id="who"></span><button id="logout">Logout</button></div>
+<div class="card"><h3>নতুন দোকান</h3><form id="shopForm">দোকানের নাম<input id="name" required>ঠিকানা<input id="address" required>P.IVA<input id="vat" required>কোড (ঐচ্ছিক)<input id="code"><button>দোকান সংরক্ষণ</button></form></div>
+<div class="card"><h3>দোকানের তালিকা ও QR</h3><div id="shops"></div></div>
+<div class="card"><h3>নতুন হিসাব</h3><form id="recordForm"><label>দোকান</label><select id="shopSelect" required></select><label>তারিখ</label><input id="date" type="date" required><label>ডকুমেন্ট নম্বর / Serial</label><input id="serial" required><label>CORRISPETTIVI (€)</label><input id="amount" type="number" step=".01" min="0" required><label>TOT. CUMULATIVI (€) — শুধু Admin-এর জন্য</label><input id="cumulative" type="number" step=".01"><label>নোট</label><input id="notes"><button>হিসাব সংরক্ষণ</button></form></div>
+<div class="card"><h3>হিসাবের তালিকা</h3><div style="overflow:auto"><table><thead><tr><th>দোকান</th><th>তারিখ</th><th>Serial</th><th>Corrispettivi</th><th></th></tr></thead><tbody id="records"></tbody></table></div><button id="csv" class="alt">CSV Export</button></div>
+<div class="card"><h3>ছবি নির্বাচন (এখনো আপলোড/OCR চালু নয়)</h3><select id="photoShop"></select><input id="photos" type="file" accept="image/*" capture="environment" multiple><div id="preview"></div></div>
+</section></main>
+<script>
+const SUPABASE_URL='https://dwaxjfbucyjnjwlszsvq.supabase.co';
+const KEY='sb_publishable_5oZ4udC92gcHHpqFWrKxnQ_VB65OLXr';
+const ADMIN='saifulhossain129@gmail.com';
+const db=window.supabase.createClient(SUPABASE_URL,KEY);
+const $=id=>document.getElementById(id);
+let shops=[],records=[];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
+async function start(){let {data:{session}}=await db.auth.getSession();if(session?.user.email?.toLowerCase()===ADMIN){show(session.user.email);await refresh();}}
+function show(email){$('login').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Admin: '+email;}
+$('loginForm').onsubmit=async e=>{e.preventDefault();$('loginMsg').textContent='লগইন হচ্ছে…';let {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){$('loginMsg').textContent=error.message;return;}if(data.user.email?.toLowerCase()!==ADMIN){await db.auth.signOut();$('loginMsg').textContent='এই ইমেইল Admin হিসেবে অনুমোদিত নয়।';return;}show(data.user.email);await refresh();};
+$('reset').onclick=async()=>{let {error}=await db.auth.resetPasswordForEmail($('email').value.trim(),{redirectTo:location.origin});$('loginMsg').textContent=error?error.message:'ইমেইল থাকলে reset link পাঠানো হয়েছে।';};
+$('logout').onclick=async()=>{await db.auth.signOut();location.reload();};
+db.auth.onAuthStateChange((_e,s)=>{if(!s){$('app').classList.add('hidden');$('login').classList.remove('hidden');}});
+async function refresh(){let a=await db.from('shops').select('*').order('created_at');if(a.error){alert(a.error.message);return;}shops=a.data||[];let b=await db.from('records').select('*').order('record_date',{ascending:false});if(b.error){alert(b.error.message);return;}records=b.data||[];render();}
+function render(){
+$('shops').innerHTML=shops.map(s=>`<div class="shop"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.address)} · P.IVA ${esc(s.vat_number)}</span><br><img width="115" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin+location.pathname+'?shop='+s.access_token)}"><br><button class="alt" onclick="copyLink('${s.access_token}')">QR লিংক কপি</button><button class="alt" onclick="delShop('${s.id}')">দোকান মুছুন</button></div>`).join('')||'এখনো দোকান যোগ হয়নি।';
+let opts=shops.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');$('shopSelect').innerHTML=opts;$('photoShop').innerHTML=opts;
+$('records').innerHTML=records.map(r=>`<tr><td>${esc(shops.find(s=>s.id===r.shop_id)?.name||'')}</td><td>${esc(r.record_date)}</td><td>${esc(r.serial_number)}</td><td>${money(r.corrispettivi)}</td><td><button onclick="delRecord('${r.id}')">মুছুন</button></td></tr>`).join('');
+}
+$('shopForm').onsubmit=async e=>{e.preventDefault();let {error}=await db.from('shops').insert({name:$('name').value.trim(),address:$('address').value.trim(),vat_number:$('vat').value.trim(),shop_code:$('code').value.trim()||null});if(error){alert(error.message);return;}e.target.reset();await refresh();};
+$('recordForm').onsubmit=async e=>{e.preventDefault();let row={shop_id:$('shopSelect').value,record_date:$('date').value,serial_number:$('serial').value.trim(),corrispettivi:Number($('amount').value),cumulative_total:$('cumulative').value===''?null:Number($('cumulative').value),notes:$('notes').value||null};let {error}=await db.from('records').insert(row);if(error){alert(error.code==='23505'?'এই দোকান, তারিখ ও Serial-এ রেকর্ড আগে থেকেই আছে।':error.message);return;}e.target.reset();await refresh();};
+window.copyLink=async token=>{await navigator.clipboard.writeText(location.origin+location.pathname+'?shop='+token);alert('লিংক কপি হয়েছে');};
+window.delShop=async id=>{if(confirm('দোকানটি এবং সংশ্লিষ্ট রেকর্ড মুছবেন?')){let {error}=await db.from('shops').delete().eq('id',id);if(error)alert(error.message);else refresh();}};
+window.delRecord=async id=>{if(confirm('রেকর্ড মুছবেন?')){let {error}=await db.from('records').delete().eq('id',id);if(error)alert(error.message);else refresh();}};
+$('csv').onclick=()=>{let rows=[['Shop','Date','Serial','CORRISPETTIVI EUR','Notes'],...records.map(r=>[shops.find(s=>s.id===r.shop_id)?.name||'',r.record_date,r.serial_number,r.corrispettivi,r.notes||''])];let csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='corrispettivi.csv';a.click();};
+$('photos').onchange=e=>{$('preview').innerHTML='';[...e.target.files].forEach(f=>{let im=document.createElement('img');im.src=URL.createObjectURL(f);im.width=85;im.style.margin='5px';$('preview').append(im);});};
+start();
+</script></body></html>
