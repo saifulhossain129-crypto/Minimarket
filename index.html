@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b32">
+<title>Minimarket • Registro Corrispettivi</title>
+<style>
+:root{--green:#123b32;--mint:#e8f2ed;--ink:#17231f;--muted:#66736d;--line:#dce5df;--paper:#fff;--bg:#f4f7f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--green);color:white;padding:22px max(18px,calc((100% - 1050px)/2));}
+header h1{font-size:23px;margin:0 0 4px}header p{margin:0;color:#d4e5dc;font-size:14px}
+main{max-width:1050px;margin:22px auto;padding:0 16px 50px}.notice{background:#fff7df;border:1px solid #f0dda0;padding:12px 14px;border-radius:12px;color:#604c17;font-size:14px;margin-bottom:16px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tabs button,.btn{border:0;border-radius:10px;padding:11px 15px;background:var(--green);color:white;font-weight:650;cursor:pointer}.tabs button{background:#e2eae5;color:var(--green)}.tabs button.active{background:var(--green);color:white}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 3px 14px #17382a0a}
+h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{display:flex;flex-direction:column;gap:5px}.field.full{grid-column:1/-1}label{font-size:13px;font-weight:650;color:#42534a}input,select,textarea{width:100%;padding:11px;border:1px solid #cbd8d0;border-radius:9px;font:inherit;background:white;color:var(--ink)}input[type=file]{padding:9px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.btn.secondary{background:#e7eee9;color:var(--green)}.btn.danger{background:#a43737}.muted{color:var(--muted);font-size:13px}.shop{border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0}.shophead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.shop strong{display:block}.shop small{color:var(--muted)}.qr{width:116px;height:116px;object-fit:contain;background:white;border:1px solid var(--line);border-radius:8px}
+.hidden{display:none!important}.preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.preview img{width:88px;height:88px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:#526158;font-size:12px}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.field.full{grid-column:auto}.shophead{flex-direction:column}.qr{width:100px;height:100px}main{margin-top:14px}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<header><h1>Minimarket • Registro Corrispettivi</h1><p>Gestione negozi e registrazione dei corrispettivi</p></header>
+<main>
+<div class="notice"><b>Versione dimostrativa:</b> i dati sono salvati solo in questo browser. Non inserire dati reali o riservati. Login protetto, database condiviso, OCR e archiviazione cloud saranno configurati nella versione online.</div>
+<div class="tabs">
+<button class="active" data-tab="shops">Negozi</button><button data-tab="records">Registrazioni</button><button data-tab="upload">Carica documenti</button>
+</div>
+<section id="shops" class="tab">
+<div class="panel">
+<h2>Aggiungi un negozio</h2>
+<form id="shopForm" class="grid">
+<div class="field full"><label>Nome del negozio</label><input id="shopName" required></div>
+<div class="field full"><label>Indirizzo</label><input id="shopAddress" required></div>
+<div class="field"><label>Partita IVA</label><input id="shopVat" required></div>
+<div class="field"><label>Codice negozio (facoltativo)</label><input id="shopCode" placeholder="Es. ROMA-01"></div>
+<div class="field full"><button class="btn" type="submit">Salva negozio</button></div>
+</form>
+</div>
+<div class="panel"><h2>Elenco negozi</h2><div id="shopList"></div></div>
+</section>
+<section id="records" class="tab hidden">
+<div class="panel"><h2>Nuova registrazione manuale</h2>
+<form id="recordForm" class="grid">
+<div class="field full"><label>Negozio</label><select id="recordShop" required></select></div>
+<div class="field"><label>Data del documento</label><input id="recordDate" type="date" required></div>
+<div class="field"><label>Numero documento / seriale</label><input id="recordSerial" required></div>
+<div class="field"><label>CORRISPETTIVI (€)</label><input id="recordAmount" type="number" step="0.01" min="0" required></div>
+<div class="field"><label>TOT. CUMULATIVI (€) (solo appunto interno)</label><input id="recordCumulative" type="number" step="0.01" min="0"></div>
+<div class="field full"><label>Note</label><textarea id="recordNotes" rows="2"></textarea></div>
+<div class="field full"><button class="btn" type="submit">Salva registrazione</button></div>
+</form><p class="muted">Il totale cumulativo è un dato interno di controllo e non va incluso nei report PDF destinati alla contabilità.</p>
+</div>
+<div class="panel"><h2>Registrazioni salvate</h2><div style="overflow:auto"><table><thead><tr><th>Negozio</th><th>Data</th><th>Seriale</th><th>Corrispettivi</th><th></th></tr></thead><tbody id="recordList"></tbody></table></div><div class="actions"><button class="btn secondary" id="csvBtn">Esporta CSV</button></div></div>
+</section>
+<section id="upload" class="tab hidden">
+<div class="panel"><h2>Carica foto dei documenti</h2>
+<div class="field"><label>Negozio</label><select id="uploadShop"></select></div>
+<div class="field" style="margin-top:12px"><label>Seleziona una o più immagini</label><input id="photos" type="file" accept="image/*" capture="environment" multiple></div>
+<div id="photoPreview" class="preview"></div>
+<p class="muted">In questa versione le immagini vengono solo visualizzate temporaneamente. Il riconoscimento automatico dei campi (OCR) e l'invio sicuro al server saranno aggiunti nella versione online.</p>
+</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let shops=JSON.parse(localStorage.getItem('mm_shops')||'[]');
+let records=JSON.parse(localStorage.getItem('mm_records')||'[]');
+const save=()=>{localStorage.setItem('mm_shops',JSON.stringify(shops));localStorage.setItem('mm_records',JSON.stringify(records));};
+const money=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
+function refresh(){
+ $('shopList').innerHTML=shops.length?shops.map((s,i)=>`<div class="shop"><div class="shophead"><div><strong>${esc(s.name)}</strong><small>${esc(s.address)}<br>P.IVA: ${esc(s.vat)}<br>Codice: ${esc(s.code||'—')}</small></div><img class="qr" alt="QR code" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin+location.pathname+'?shop='+s.id)}"></div><div class="actions"><button class="btn secondary" onclick="copyShop('${s.id}')">Copia link</button><button class="btn secondary" onclick="downloadQR('${s.id}')">Scarica QR</button><button class="btn danger" onclick="removeShop('${s.id}')">Elimina</button></div></div>`).join(''):'<p class="muted">Nessun negozio aggiunto.</p>';
+ const opts=shops.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+ $('recordShop').innerHTML=opts;$('uploadShop').innerHTML=opts;
+ $('recordList').innerHTML=records.length?records.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>`<tr><td>${esc(shops.find(s=>s.id===r.shopId)?.name||'Negozio eliminato')}</td><td>${esc(r.date)}</td><td>${esc(r.serial)}</td><td>${money(r.amount)}</td><td><button class="btn danger" onclick="removeRecord('${r.id}')">Elimina</button></td></tr>`).join(''):'<tr><td colspan="5" class="muted">Nessuna registrazione.</td></tr>';
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('shopForm').addEventListener('submit',e=>{e.preventDefault();shops.push({id:crypto.randomUUID(),name:$('shopName').value.trim(),address:$('shopAddress').value.trim(),vat:$('shopVat').value.trim(),code:$('shopCode').value.trim()});save();e.target.reset();refresh();});
+$('recordForm').addEventListener('submit',e=>{e.preventDefault();const shopId=$('recordShop').value,date=$('recordDate').value,serial=$('recordSerial').value.trim();if(records.some(r=>r.shopId===shopId&&r.date===date&&r.serial===serial)){alert('Attenzione: esiste già una registrazione con questo negozio, data e seriale.');return;}records.push({id:crypto.randomUUID(),shopId,date,serial,amount:Number($('recordAmount').value),cumulative:$('recordCumulative').value===''?null:Number($('recordCumulative').value),notes:$('recordNotes').value});save();e.target.reset();refresh();alert('Registrazione salvata in questo browser.');});
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));}));
+window.copyShop=async id=>{await navigator.clipboard.writeText(location.origin+location.pathname+'?shop='+id);alert('Link copiato.');};
+window.downloadQR=id=>{const s=shops.find(x=>x.id===id);const url='https://api.qrserver.com/v1/create-qr-code/?size=600x600&data='+encodeURIComponent(location.origin+location.pathname+'?shop='+id);const a=document.createElement('a');a.href=url;a.download='QR-'+(s?.code||'negozio')+'.png';a.click();};
+window.removeShop=id=>{if(confirm('Eliminare questo negozio?')){shops=shops.filter(s=>s.id!==id);save();refresh();}};
+window.removeRecord=id=>{if(confirm('Eliminare questa registrazione?')){records=records.filter(r=>r.id!==id);save();refresh();}};
+$('photos').addEventListener('change',e=>{$('photoPreview').innerHTML='';[...e.target.files].forEach(f=>{const img=document.createElement('img');img.alt=f.name;img.src=URL.createObjectURL(f);$('photoPreview').append(img);});});
+$('csvBtn').addEventListener('click',()=>{const rows=[['Negozio','Data','Numero documento','CORRISPETTIVI EUR','Note'],...records.map(r=>[shops.find(s=>s.id===r.shopId)?.name||'',r.date,r.serial,r.amount,r.notes||''])];const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='corrispettivi.csv';a.click();});
+refresh();
+const shopParam=new URLSearchParams(location.search).get('shop');if(shopParam){$('uploadShop').value=shopParam;document.querySelector('[data-tab="upload"]').click();}
+</script>
+</body></html>
