@@ -30,6 +30,30 @@ let shops=[],records=[];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
 
+// Parse Italian receipt amounts without turning 765.80 into 76580.
+function parseEuroAmount(raw){
+  let s=String(raw||'').replace(/[^0-9.,]/g,'');
+  if(!s)return null;
+  if(s.includes(',') && s.includes('.')){
+    // Italian format: 61.304,68 -> 61304.68
+    s=s.replace(/\./g,'').replace(',','.');
+  }else if(s.includes(',')){
+    // Italian decimal comma: 765,80 -> 765.80
+    s=s.replace(',','.');
+  }else if(s.includes('.')){
+    // OCR may turn the decimal comma into a dot: 765.80.
+    // A single dot followed by exactly two digits is decimal, not thousands.
+    const parts=s.split('.');
+    if(parts.length===2 && parts[1].length===2){
+      // keep decimal dot
+    }else{
+      // Dot groups of three are thousands separators, e.g. 61.304
+      s=s.replace(/\./g,'');
+    }
+  }
+  const n=Number(s);
+  return Number.isFinite(n)?n:null;
+}
 // This receipt prints daily CORRISPETTIVI under TOT. GIORNALIERI.
 // Ignore the later TOT. CUMULATIVI block completely.
 function parseReceiptText(raw){
@@ -57,8 +81,8 @@ function parseReceiptText(raw){
       for(const m of matches)candidates.push(m[1]);
     }
     if(candidates.length){
-      const v=candidates[0].replace(/\s/g,'').replace(/\./g,'').replace(',','.');
-      if(Number.isFinite(Number(v)))amount=Number(v).toFixed(2);
+      const v=parseEuroAmount(candidates[0]);
+      if(v!==null)amount=v.toFixed(2);
     }
   }
   let serial='';
