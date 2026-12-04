@@ -1,13 +1,16 @@
 <!doctype html>
 <html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minimarket</title>
 <style>
-body{font:16px system-ui;margin:0;background:#f3f6f4;color:#17231f}header{background:#123b32;color:white;padding:22px}main{max-width:900px;margin:20px auto;padding:0 14px}.card{background:white;border:1px solid #dce5df;border-radius:14px;padding:17px;margin:14px 0}input,select,button{font:inherit;padding:11px;border:1px solid #cbd8d0;border-radius:8px;max-width:100%}input,select{width:100%;margin:5px 0 12px;box-sizing:border-box}button{background:#123b32;color:white;border:0;cursor:pointer;margin:4px}button.alt{background:#e5eee8;color:#123b32}.hidden{display:none}.muted{color:#65736c;font-size:13px}.shop{padding:12px;border:1px solid #dce5df;border-radius:10px;margin:10px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd;font-size:14px}.ok{color:#126b35}.err{color:#a32222}img.receipt{max-width:160px;max-height:220px;object-fit:contain;border:1px solid #ddd;border-radius:8px;margin:6px 0}@media(max-width:600px){.row{grid-template-columns:1fr}}
+body{font:16px system-ui;margin:0;background:#f3f6f4;color:#17231f}header{background:#123b32;color:white;padding:22px}main{max-width:900px;margin:20px auto;padding:0 14px}.card{background:white;border:1px solid #dce5df;border-radius:14px;padding:17px;margin:14px 0}input,select,button{font:inherit;padding:11px;border:1px solid #cbd8d0;border-radius:8px;max-width:100%}input,select{width:100%;margin:5px 0 12px;box-sizing:border-box}button{background:#123b32;color:white;border:0;cursor:pointer;margin:4px}button.alt{background:#e5eee8;color:#123b32}.hidden{display:none}.muted{color:#65736c;font-size:13px}.shop{padding:12px;border:1px solid #dce5df;border-radius:10px;margin:10px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd;font-size:14px}.ok{color:#126b35}.err{color:#a32222}img.receipt{max-width:160px;max-height:220px;object-fit:contain;border:1px solid #ddd;border-radius:8px;margin:6px 0}.staff-record{padding:12px;border:1px solid #dce5df;border-radius:10px;margin:10px 0}.staff-record-actions{display:flex;flex-wrap:wrap;gap:4px}@media(max-width:600px){.row{grid-template-columns:1fr}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script></head>
 <body><header><h2>Minimarket • Registro Corrispettivi</h2>Gestione negozi e registrazione corrispettivi</header><main>
 <section id="staff" class="card hidden"><h3 id="staffTitle">Invio documenti del negozio</h3><p class="muted">রসিদের ছবি তুলুন। অ্যাপ দৈনিক CORRISPETTIVI, তারিখ ও ডকুমেন্ট নম্বর পড়ার চেষ্টা করবে। জমা দেওয়ার আগে তথ্য যাচাই বা Edit করুন।</p>
 <form id="staffForm"><label>রসিদের ছবি</label><input id="staffFiles" type="file" accept="image/*" capture="environment" required><p id="staffOcrMsg" class="muted" aria-live="polite"></p><label>তারিখ</label><input id="staffDate" type="date" required><label>ডকুমেন্ট নম্বর / Serial</label><input id="staffSerial" required><label>দৈনিক CORRISPETTIVI (€)</label><input id="staffAmount" type="number" step=".01" min="0" required><div id="staffPreview"></div><button id="staffSubmit">হিসাব ও ছবি জমা দিন</button></form><p id="staffMsg" aria-live="polite"></p></section>
+
+<section id="staffHistory" class="card hidden"><h3>এই দোকানের জমা দেওয়া হিসাব</h3><p id="staffSummary" class="muted">তালিকা লোড হচ্ছে…</p><div id="staffRecords"></div><button id="staffRefresh" class="alt" type="button">তালিকা রিফ্রেশ</button>
+<form id="staffEditForm" class="hidden"><hr><h4>হিসাব Edit করুন</h4><input id="editRecordId" type="hidden"><label>তারিখ</label><input id="editDate" type="date" required><label>ডকুমেন্ট নম্বর / Serial</label><input id="editSerial" required><label>দৈনিক CORRISPETTIVI (€)</label><input id="editAmount" type="number" min="0" step=".01" required><button id="staffEditSave">পরিবর্তন সংরক্ষণ</button><button id="staffEditCancel" class="alt" type="button">বাতিল</button><p id="staffEditMsg" aria-live="polite"></p></form></section>
 
 <div id="adminArea">
 <div class="card"><b>সংযোগ:</b> Supabase সংযুক্ত। Publishable key প্রকাশ্য client key; Secret/Service Role key কখনো এখানে দেবেন না।</div>
@@ -104,7 +107,89 @@ async function uploadViaFunction(shop, file, values){
 const params=new URLSearchParams(location.search);
 const shopToken=params.get('shop');
 if(shopToken){
-  $('adminArea').classList.add('hidden');$('staff').classList.remove('hidden');
+  $('adminArea').classList.add('hidden');$('staff').classList.remove('hidden');$('staffHistory').classList.remove('hidden');
+
+  async function staffApi(payload){
+    const res=await fetch(SUPABASE_URL+'/functions/v1/staff-upload',{
+      method:'POST',
+      headers:{apikey:KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({...payload,shop_token:shopToken})
+    });
+    let result={};try{result=await res.json();}catch(_){}
+    if(!res.ok)throw new Error(result.error||result.message||'অনুরোধ সম্পন্ন হয়নি');
+    if(result.error)throw new Error(result.error);
+    return result;
+  }
+  function getStaffRows(result){
+    if(Array.isArray(result))return result;
+    if(Array.isArray(result.records))return result.records;
+    if(Array.isArray(result.data))return result.data;
+    if(Array.isArray(result.items))return result.items;
+    return [];
+  }
+  async function loadStaffHistory(){
+    $('staffSummary').textContent='তালিকা লোড হচ্ছে…';
+    $('staffRecords').innerHTML='';
+    try{
+      const result=await staffApi({action:'list'});
+      const rows=getStaffRows(result);
+      rows.sort((a,b)=>String(b.record_date||'').localeCompare(String(a.record_date||''))||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+      const total=rows.length;
+      const latest=rows[0]?.record_date||'—';
+      $('staffSummary').textContent=`মোট ${total}টি হিসাব · সর্বশেষ তারিখ: ${latest}`;
+      if(!total){$('staffRecords').innerHTML='<p class="muted">এখনো কোনো হিসাব জমা হয়নি।</p>';return;}
+      $('staffRecords').innerHTML=rows.map(r=>`<div class="staff-record">
+        <b>${esc(r.record_date||'')}</b> · Serial: ${esc(r.serial_number||'—')}<br>
+        <b>${money(r.corrispettivi)}</b>
+        <div class="staff-record-actions">
+          ${r.image_path?`<button class="alt" type="button" data-image="${esc(r.id)}">ছবি দেখুন</button>`:''}
+          <button type="button" data-edit="${esc(r.id)}">Edit</button>
+        </div></div>`).join('');
+      $('staffRecords').querySelectorAll('[data-image]').forEach(btn=>btn.addEventListener('click',()=>openStaffImage(btn.dataset.image)));
+      $('staffRecords').querySelectorAll('[data-edit]').forEach(btn=>btn.addEventListener('click',()=>beginStaffEdit(rows.find(r=>String(r.id)===btn.dataset.edit))));
+    }catch(err){
+      $('staffSummary').textContent='হিসাবের তালিকা লোড করা যায়নি: '+err.message;
+      $('staffSummary').className='err';
+    }
+  }
+  async function openStaffImage(recordId){
+    try{
+      const result=await staffApi({action:'image',record_id:recordId});
+      const url=result.signed_url||result.signedUrl||result.url||result.signedURL;
+      if(!url)throw new Error('ছবির লিংক পাওয়া যায়নি');
+      window.open(url,'_blank','noopener');
+    }catch(err){alert('ছবি খোলা যায়নি: '+err.message);}
+  }
+  function beginStaffEdit(record){
+    if(!record)return;
+    $('editRecordId').value=record.id;
+    $('editDate').value=record.record_date||'';
+    $('editSerial').value=record.serial_number||'';
+    $('editAmount').value=record.corrispettivi??'';
+    $('staffEditMsg').textContent='';
+    $('staffEditForm').classList.remove('hidden');
+    $('staffEditForm').scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  $('staffEditCancel').onclick=()=>{$('staffEditForm').classList.add('hidden');$('staffEditForm').reset();};
+  $('staffEditForm').onsubmit=async e=>{
+    e.preventDefault();
+    $('staffEditSave').disabled=true;$('staffEditMsg').textContent='সংরক্ষণ হচ্ছে…';$('staffEditMsg').className='muted';
+    try{
+      await staffApi({
+        action:'update',
+        record_id:$('editRecordId').value,
+        record_date:$('editDate').value,
+        serial_number:$('editSerial').value.trim(),
+        corrispettivi:Number($('editAmount').value)
+      });
+      $('staffEditMsg').textContent='পরিবর্তন সংরক্ষণ হয়েছে।';$('staffEditMsg').className='ok';
+      $('staffEditForm').classList.add('hidden');$('staffEditForm').reset();
+      await loadStaffHistory();
+    }catch(err){$('staffEditMsg').textContent=err.message;$('staffEditMsg').className='err';}
+    finally{$('staffEditSave').disabled=false;}
+  };
+  $('staffRefresh').onclick=loadStaffHistory;
+
   $('staffFiles').onchange=async e=>{
     const f=e.target.files[0];$('staffPreview').innerHTML='';
     if(f){const img=document.createElement('img');img.src=URL.createObjectURL(f);img.width=110;$('staffPreview').append(img);await readReceipt(f,$('staffOcrMsg'),{date:$('staffDate'),serial:$('staffSerial'),amount:$('staffAmount')});}
@@ -116,10 +201,12 @@ if(shopToken){
     try{
       const fd=new FormData();fd.append('shop_token',shopToken);fd.append('record_date',$('staffDate').value);fd.append('serial_number',$('staffSerial').value.trim());fd.append('corrispettivi',$('staffAmount').value);fd.append('file',f);
       const res=await fetch(SUPABASE_URL+'/functions/v1/staff-upload',{method:'POST',headers:{apikey:KEY},body:fd});const result=await res.json();if(!res.ok)throw new Error(result.error||'জমা দেওয়া যায়নি');
-      $('staffMsg').textContent='সফলভাবে জমা হয়েছে। দোকান: '+result.shop;$('staffMsg').className='ok';$('staffForm').reset();$('staffPreview').innerHTML='';$('staffOcrMsg').textContent='';
+      $('staffMsg').textContent='সফলভাবে জমা হয়েছে। দোকান: '+(result.shop||'');$('staffMsg').className='ok';$('staffForm').reset();$('staffPreview').innerHTML='';$('staffOcrMsg').textContent='';
+      await loadStaffHistory();
     }catch(err){$('staffMsg').textContent=err.message;$('staffMsg').className='err';}
     finally{$('staffSubmit').disabled=false;}
   };
+  loadStaffHistory();
 }else{
 async function start(){let {data:{session}}=await db.auth.getSession();if(session?.user.email?.toLowerCase()===ADMIN){show(session.user.email);await refresh();}}
 function show(email){$('login').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Admin: '+email;}
