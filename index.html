@@ -41,6 +41,8 @@ img.receipt{max-width:160px;max-height:220px;object-fit:contain;border:1px solid
 .edit-box{background:#f4f8f5;border:1px solid #dce5df;border-radius:10px;padding:12px;margin-top:10px}
 label{display:block}
 .option-box{background:#f4f8f5;padding:12px;border-radius:9px;margin:10px 0}
+.pin-card{max-width:430px;margin:35px auto;text-align:center}
+.pin-input{font-size:28px;text-align:center;letter-spacing:12px;font-weight:bold}
 @media(max-width:600px){table{min-width:650px}}
 </style>
 
@@ -56,6 +58,29 @@ Gestione negozi e registrazione corrispettivi
 
 <main>
 
+<!-- STAFF PIN LOGIN -->
+<section id="staffPinPanel" class="card pin-card hidden">
+<h2>দোকানের PIN লিখুন</h2>
+<p class="muted">QR কোড স্ক্যান করার পর দোকানের ৩ সংখ্যার PIN দিন।</p>
+<form id="staffPinForm">
+<label for="staffPin">৩ সংখ্যার PIN</label>
+<input
+ id="staffPin"
+ class="pin-input"
+ type="password"
+ inputmode="numeric"
+ autocomplete="one-time-code"
+ maxlength="3"
+ pattern="[0-9]{3}"
+ placeholder="•••"
+ required
+>
+<button id="staffPinButton" type="submit">প্রবেশ করুন</button>
+</form>
+<p id="staffPinMsg" aria-live="polite"></p>
+</section>
+
+<!-- STAFF PAGE -->
 <section id="staff" class="card hidden">
 <div class="shop-header">
 <h2 id="staffShopName">দোকানের তথ্য লোড হচ্ছে…</h2>
@@ -124,6 +149,19 @@ P.IVA
 <input id="vat" required>
 কোড (ঐচ্ছিক)
 <input id="code">
+
+<label>দোকানের ৩ সংখ্যার PIN</label>
+<input
+ id="shopPin"
+ type="password"
+ inputmode="numeric"
+ maxlength="3"
+ pattern="[0-9]{3}"
+ placeholder="যেমন: 012"
+ required
+>
+<p class="muted">PIN অবশ্যই ৩ সংখ্যার হবে। 012-এর মতো PIN-ও ব্যবহার করা যাবে।</p>
+
 <button id="shopSubmit">দোকান সংরক্ষণ</button>
 </form>
 <p id="shopMsg" aria-live="polite"></p>
@@ -131,7 +169,7 @@ P.IVA
 
 <div class="card">
 <h3>দোকানের তালিকা ও QR কোড</h3>
-<p class="muted">দোকানের হিসাব দেখতে "এই দোকানের হিসাব দেখুন" বাটনে ক্লিক করুন।</p>
+<p class="muted">দোকানের হিসাব দেখতে "এই দোকানের হিসাব দেখুন" বাটনে ক্লিক করুন। PIN সেট বা পরিবর্তনও এখান থেকে করতে পারবেন।</p>
 <div id="shops"></div>
 </div>
 
@@ -225,6 +263,8 @@ const db=window.supabase.createClient(SUPABASE_URL,KEY);
 
 const $=id=>document.getElementById(id);
 let shops=[],records=[],staffShop={},currentAdminShop=null,adminShopRecords=[];
+let staffSession="";
+
 window.staffPdfRecords=[];
 
 const params=new URLSearchParams(location.search);
@@ -265,20 +305,30 @@ if(data.success===false)throw new Error(data.error||"অনুরোধ ব্�
 return data;
 }
 
+/* STAFF API — SESSION REQUIRED */
 async function staffApi(payload){
+if(!staffSession)throw new Error("PIN দিয়ে আবার প্রবেশ করুন।");
+
 const fd=new FormData();
 Object.entries(payload).forEach(([k,v])=>fd.append(k,String(v)));
 fd.set("shop_token",shopToken);
+fd.set("staff_session",staffSession);
+
 return invokeFunction(fd,{mode:"staff"});
 }
 
 async function uploadStaff(file){
+if(!staffSession)throw new Error("PIN দিয়ে আবার প্রবেশ করুন।");
+
 const fd=new FormData();
 fd.append("shop_token",shopToken);
+fd.append("staff_session",staffSession);
 fd.append("record_date",$("staffDate").value);
 fd.append("serial_number",$("staffSerial").value.trim());
 fd.append("corrispettivi",$("staffAmount").value);
+
 if(file)fd.append("file",file);
+
 return invokeFunction(fd,{mode:"staff"});
 }
 
@@ -289,13 +339,21 @@ return session;
 
 async function adminRequest(payload,file=null){
 const {data:{session},error}=await db.auth.getSession();
-if(error||!session)throw new Error("Admin session শেষ হয়েছে। আবার Login করুন।");
+
+if(error||!session) {
+throw new Error("Admin session শেষ হয়েছে। আবার Login করুন।");
+}
+
 const fd=new FormData();
+
 Object.entries(payload).forEach(([k,v])=>{
 if(v!==undefined&&v!==null)fd.append(k,String(v));
 });
+
 if(file)fd.append("file",file);
+
 fd.set("mode","admin");
+
 return invokeFunction(fd,{mode:"admin",session});
 }
 
@@ -303,21 +361,36 @@ async function getImageUrl(recordId,token,mode,session){
 const fd=new FormData();
 fd.append("action","image");
 fd.append("record_id",recordId);
+
 if(token)fd.append("shop_token",token);
+if(mode==="staff"){
+if(!staffSession)throw new Error("PIN দিয়ে আবার প্রবেশ করুন।");
+fd.append("staff_session",staffSession);
+}
+
 const d=await invokeFunction(fd,{mode,session});
+
 if(!d.signed_url)throw new Error("ছবির লিংক পাওয়া যায়নি");
+
 return d.signed_url;
 }
 
 async function downloadImage(recordId,token,mode,session){
 const url=await getImageUrl(recordId,token,mode,session);
 const res=await fetch(url);
+
 if(!res.ok)throw new Error("ছবি ডাউনলোড করা যায়নি");
+
 const blob=await res.blob();
 const a=document.createElement("a");
+
 a.href=URL.createObjectURL(blob);
 a.download=`receipt-${recordId}`;
-document.body.append(a);a.click();a.remove();
+
+document.body.append(a);
+a.click();
+a.remove();
+
 setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
 
@@ -333,90 +406,197 @@ const groups={};
 
 recordList.forEach(r=>{
 if(!r.record_date)return;
+
 const monthKey=String(r.record_date).slice(0,7);
 if(!/^\d{4}-\d{2}$/.test(monthKey))return;
-const shop=shopList.length===1?shopList[0]:(shopMap.get(String(r.shop_id))||{name:"Negozio"});
+
+const shop=shopList.length===1
+?shopList[0]
+:(shopMap.get(String(r.shop_id))||{name:"Negozio"});
+
 const key=(shopList.length===1?"single":String(r.shop_id))+"_"+monthKey;
+
 if(!groups[key])groups[key]={shop,monthKey,days:{}};
+
 const day=Number(String(r.record_date).slice(8,10));
 groups[key].days[day]=(groups[key].days[day]||0)+(Number(r.corrispettivi)||0);
 });
 
-const pages=Object.values(groups).sort((a,b)=>String(a.shop.name).localeCompare(String(b.shop.name))||a.monthKey.localeCompare(b.monthKey));
+const pages=Object.values(groups).sort((a,b)=>
+String(a.shop.name).localeCompare(String(b.shop.name))||
+a.monthKey.localeCompare(b.monthKey)
+);
+
 if(!pages.length)throw new Error("সঠিক তারিখসহ কোনো হিসাব পাওয়া যায়নি।");
 
 pages.forEach((p,index)=>{
 if(index)doc.addPage("a4","landscape");
+
 const [year,month]=p.monthKey.split("-").map(Number);
 const monthName=new Intl.DateTimeFormat("it-IT",{month:"long"}).format(new Date(year,month-1,1));
 const days=new Date(year,month,0).getDate();
+
 const center=(text,y,size=12,bold=false)=>{
-doc.setFont("helvetica",bold?"bold":"normal");doc.setFontSize(size);
+doc.setFont("helvetica",bold?"bold":"normal");
+doc.setFontSize(size);
 doc.text(String(text||""),148.5,y,{align:"center"});
 };
+
 center("REGISTRO DEI CORRISPETTIVI",12,16,true);
 center(p.shop.name||"NEGOZIO",22,12,true);
 center(p.shop.address||"",28,9);
 center(p.shop.vat_number?"P. IVA: "+p.shop.vat_number:"",33,9);
 center(monthName.toUpperCase()+" "+year,42,13,true);
 
-doc.setFont("helvetica","bold");doc.setFontSize(9);
-doc.setFillColor(235,240,236);doc.rect(14,47,269,8,"F");
-doc.text("DATA",25,52);doc.text("CORRISPETTIVI (€)",100,52);
+doc.setFont("helvetica","bold");
+doc.setFontSize(9);
+doc.setFillColor(235,240,236);
+doc.rect(14,47,269,8,"F");
+doc.text("DATA",25,52);
+doc.text("CORRISPETTIVI (€)",100,52);
+
 let y=60,total=0;
 doc.setFont("helvetica","normal");
+
 for(let day=1;day<=days;day++){
-const value=Number(p.days[day]||0);total+=value;
+const value=Number(p.days[day]||0);
+total+=value;
+
 doc.text(String(day).padStart(2,"0")+"/"+String(month).padStart(2,"0")+"/"+year,25,y);
 if(value)doc.text(money(value),100,y);
-doc.setDrawColor(205,211,206);doc.line(14,y+2,283,y+2);
+
+doc.setDrawColor(205,211,206);
+doc.line(14,y+2,283,y+2);
 y+=4.05;
 }
-y+=7;doc.setFont("helvetica","bold");doc.setFontSize(11);
-doc.text("TOTALE MENSILE",25,y);doc.text(money(total),100,y);
-doc.setFont("helvetica","normal");doc.setFontSize(8);
+
+y+=7;
+doc.setFont("helvetica","bold");
+doc.setFontSize(11);
+doc.text("TOTALE MENSILE",25,y);
+doc.text(money(total),100,y);
+
+doc.setFont("helvetica","normal");
+doc.setFontSize(8);
 doc.text("Registro dei Corrispettivi IVA",148.5,204,{align:"center"});
 });
+
 doc.save("registro-corrispettivi-mensile.pdf");
 }
 
 /* CSV */
 function exportCsv(recordList,filename,shopList=shops){
-if(!recordList.length){alert("ডাউনলোড করার মতো কোনো হিসাব নেই।");return;}
-const rows=[["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],
+if(!recordList.length){
+alert("ডাউনলোড করার মতো কোনো হিসাব নেই।");
+return;
+}
+
+const rows=[
+["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],
 ...recordList.map(r=>[
 shopList.find(s=>String(s.id)===String(r.shop_id))?.name||"",
 r.record_date,r.serial_number,r.corrispettivi,r.notes||""
-])];
+])
+];
+
 const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");
 const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
-const url=URL.createObjectURL(blob),a=document.createElement("a");
-a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+
+a.href=url;
+a.download=filename;
+a.click();
+
+URL.revokeObjectURL(url);
 }
 
-/* STAFF */
+/* STAFF PIN LOGIN */
 function initStaff(){
 $("adminArea").classList.add("hidden");
+$("staff").classList.add("hidden");
+$("staffHistory").classList.add("hidden");
+$("staffPinPanel").classList.remove("hidden");
+
+// প্রতিবার নতুন পেজ লোডে PIN আবার চাইবে।
+staffSession="";
+
+$("staffPinForm").onsubmit=async e=>{
+e.preventDefault();
+
+const pin=$("staffPin").value;
+
+if(!/^\d{3}$/.test(pin)){
+setMessage($("staffPinMsg"),"সঠিক ৩ সংখ্যার PIN লিখুন।");
+return;
+}
+
+$("staffPinButton").disabled=true;
+$("staffPinMsg").textContent="PIN যাচাই হচ্ছে…";
+
+try{
+const fd=new FormData();
+
+fd.append("mode","staff");
+fd.append("action","verify_pin");
+fd.append("shop_token",shopToken);
+fd.append("pin",pin);
+
+const data=await invokeFunction(fd,{mode:"staff"});
+
+if(!data.staff_session) {
+throw new Error("Staff session তৈরি হয়নি।");
+}
+
+staffSession=data.staff_session;
+staffShop=data.shop_details||{};
+
+$("staffPin").value="";
+$("staffPinPanel").classList.add("hidden");
+
+await startStaffAfterPin();
+
+}catch(err){
+setMessage($("staffPinMsg"),err.message);
+$("staffPin").value="";
+$("staffPin").focus();
+}finally{
+$("staffPinButton").disabled=false;
+}
+};
+}
+
+/* STAFF PAGE AFTER PIN */
+function startStaffAfterPin(){
 $("staff").classList.remove("hidden");
 $("staffHistory").classList.remove("hidden");
+
 previewImage("staffFiles","staffPreview");
 
 async function loadHistory(){
 try{
 const d=await staffApi({action:"list"});
 const list=Array.isArray(d.records)?d.records:[];
+
 window.staffPdfRecords=list;
-staffShop=d.shop_details||{};
+staffShop=d.shop_details||staffShop||{};
+
 $("staffShopName").textContent=staffShop.name||"দোকানের নাম পাওয়া যায়নি";
 $("staffShopAddress").textContent=staffShop.address?"ঠিকানা: "+staffShop.address:"";
 $("staffShopVat").textContent=staffShop.vat_number?"P. IVA: "+staffShop.vat_number:"";
 $("staffTitle").textContent=(staffShop.name||"দোকান")+" — রসিদ ও হিসাব জমা দিন";
+
 const sorted=[...list].sort((a,b)=>compareSerial(a.serial_number,b.serial_number));
+
 $("staffSummary").textContent="দোকান: "+(staffShop.name||"")+" · মোট হিসাব: "+list.length+"টি";
 
 $("staffHistoryList").innerHTML=sorted.length?sorted.map(r=>`
 <div class="historyItem">
-<div><b>${esc(r.record_date)}</b><br>Serial: ${esc(r.serial_number||"—")}<br>${money(r.corrispettivi)}</div>
+<div>
+<b>${esc(r.record_date)}</b><br>
+Serial: ${esc(r.serial_number||"—")}<br>
+${money(r.corrispettivi)}
+</div>
 <div class="historyActions">
 ${r.image_path?`
 <button class="alt" data-view="${esc(r.id)}">ছবি দেখুন</button>
@@ -427,24 +607,56 @@ ${r.image_path?`
 </div>`).join(""):"এখনো কোনো হিসাব জমা হয়নি।";
 
 $("staffHistoryList").querySelectorAll("[data-view]").forEach(b=>b.onclick=async()=>{
-try{window.open(await getImageUrl(b.dataset.view,shopToken,"staff"),"_blank","noopener");}
-catch(e){alert(e.message);}
-});
-$("staffHistoryList").querySelectorAll("[data-imgdl]").forEach(b=>b.onclick=async()=>{
-try{await downloadImage(b.dataset.imgdl,shopToken,"staff");}
-catch(e){alert(e.message);}
-});
-$("staffHistoryList").querySelectorAll("[data-edit]").forEach(b=>b.onclick=async()=>{
-const r=list.find(x=>x.id===b.dataset.edit);if(!r)return;
-const nd=prompt("তারিখ (YYYY-MM-DD)",r.record_date);if(nd===null)return;
-const ns=prompt("Serial Number",r.serial_number);if(ns===null)return;
-const na=prompt("CORRISPETTIVI (€)",r.corrispettivi);if(na===null)return;
-if(!/^\d{4}-\d{2}-\d{2}$/.test(nd)||!ns.trim()||!Number.isFinite(Number(na))||Number(na)<0){alert("তথ্য সঠিকভাবে দিন।");return;}
 try{
-await staffApi({action:"update",record_id:r.id,record_date:nd,serial_number:ns.trim(),corrispettivi:na});
-alert("হিসাব আপডেট হয়েছে।");await loadHistory();
-}catch(e){alert(e.message);}
+window.open(await getImageUrl(b.dataset.view,shopToken,"staff"),"_blank","noopener");
+}catch(e){
+alert(e.message);
+}
 });
+
+$("staffHistoryList").querySelectorAll("[data-imgdl]").forEach(b=>b.onclick=async()=>{
+try{
+await downloadImage(b.dataset.imgdl,shopToken,"staff");
+}catch(e){
+alert(e.message);
+}
+});
+
+$("staffHistoryList").querySelectorAll("[data-edit]").forEach(b=>b.onclick=async()=>{
+const r=list.find(x=>x.id===b.dataset.edit);
+if(!r)return;
+
+const nd=prompt("তারিখ (YYYY-MM-DD)",r.record_date);
+if(nd===null)return;
+
+const ns=prompt("Serial Number",r.serial_number);
+if(ns===null)return;
+
+const na=prompt("CORRISPETTIVI (€)",r.corrispettivi);
+if(na===null)return;
+
+if(!/^\d{4}-\d{2}-\d{2}$/.test(nd)||!ns.trim()||!Number.isFinite(Number(na))||Number(na)<0){
+alert("তথ্য সঠিকভাবে দিন।");
+return;
+}
+
+try{
+await staffApi({
+action:"update",
+record_id:r.id,
+record_date:nd,
+serial_number:ns.trim(),
+corrispettivi:na
+});
+
+alert("হিসাব আপডেট হয়েছে।");
+await loadHistory();
+
+}catch(e){
+alert(e.message);
+}
+});
+
 }catch(e){
 $("staffHistoryList").textContent=e.message;
 $("staffHistoryList").className="err";
@@ -453,40 +665,79 @@ $("staffHistoryList").className="err";
 
 $("staffForm").onsubmit=async e=>{
 e.preventDefault();
+
 const file=$("staffFiles").files[0]||null;
+
 if(file&&(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10*1024*1024)){
-setMessage($("staffMsg"),"JPG, PNG অথবা WEBP ছবি দিন। সর্বোচ্চ ১০ MB।");return;
+setMessage($("staffMsg"),"JPG, PNG অথবা WEBP ছবি দিন। সর্বোচ্চ ১০ MB।");
+return;
 }
-const date=$("staffDate").value,serial=$("staffSerial").value.trim(),amount=$("staffAmount").value;
+
+const date=$("staffDate").value;
+const serial=$("staffSerial").value.trim();
+const amount=$("staffAmount").value;
+
 if(!date||!serial||amount===""||!Number.isFinite(Number(amount))||Number(amount)<0){
-setMessage($("staffMsg"),"তারিখ, Serial Number এবং টাকার পরিমাণ সঠিকভাবে লিখুন।");return;
+setMessage($("staffMsg"),"তারিখ, Serial Number এবং টাকার পরিমাণ সঠিকভাবে লিখুন।");
+return;
 }
-$("staffSubmit").disabled=true;$("staffMsg").textContent="জমা হচ্ছে…";
+
+$("staffSubmit").disabled=true;
+$("staffMsg").textContent="জমা হচ্ছে…";
+
 try{
 await uploadStaff(file);
-setMessage($("staffMsg"),file?"ছবি ও হিসাব সফলভাবে জমা হয়েছে।":"ছবি ছাড়া হিসাব সফলভাবে জমা হয়েছে।",true);
-$("staffForm").reset();$("staffPreview").replaceChildren();
+
+setMessage(
+$("staffMsg"),
+file?"ছবি ও হিসাব সফলভাবে জমা হয়েছে।":"ছবি ছাড়া হিসাব সফলভাবে জমা হয়েছে।",
+true
+);
+
+$("staffForm").reset();
+$("staffPreview").replaceChildren();
+
 await loadHistory();
-}catch(err){setMessage($("staffMsg"),err.message);}
-finally{$("staffSubmit").disabled=false;}
+
+}catch(err){
+setMessage($("staffMsg"),err.message);
+}finally{
+$("staffSubmit").disabled=false;
+}
 };
 
 $("staffAllPdf").onclick=async()=>{
-const b=$("staffAllPdf");b.disabled=true;
-try{await makeBulkPdf(window.staffPdfRecords||[],[staffShop]);}
-catch(e){alert(e.message);}
-finally{b.disabled=false;}
+const b=$("staffAllPdf");
+b.disabled=true;
+
+try{
+await makeBulkPdf(window.staffPdfRecords||[],[staffShop]);
+}catch(e){
+alert(e.message);
+}finally{
+b.disabled=false;
+}
 };
+
 loadHistory();
 }
 
 /* ADMIN REFRESH */
 async function refresh(){
-const a=await db.from("shops").select("*").order("created_at");
+const a=await db.from("shops")
+.select("id,name,address,vat_number,shop_code,access_token,created_at")
+.order("created_at");
+
 if(a.error)throw new Error("দোকান লোড হয়নি: "+a.error.message);
+
 shops=a.data||[];
-const b=await db.from("records").select("*").order("record_date",{ascending:false});
+
+const b=await db.from("records")
+.select("*")
+.order("record_date",{ascending:false});
+
 if(b.error)throw new Error("হিসাব লোড হয়নি: "+b.error.message);
+
 records=b.data||[];
 render();
 }
@@ -495,110 +746,275 @@ render();
 function render(){
 $("shops").innerHTML=shops.map(s=>{
 const qrLink=location.origin+location.pathname+"?shop="+encodeURIComponent(s.access_token);
+
 return `<div class="shop">
-<b>${esc(s.name)}</b><br><span class="muted">${esc(s.address)} · P.IVA ${esc(s.vat_number)}</span>
+<b>${esc(s.name)}</b><br>
+<span class="muted">${esc(s.address)} · P.IVA ${esc(s.vat_number)}</span>
+
 <div class="qr-area">
 <img alt="QR Code" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(qrLink)}">
-<div><b>${esc(s.name)}</b><br><span class="muted">${esc(s.address)}</span>
+
+<div>
+<b>${esc(s.name)}</b><br>
+<span class="muted">${esc(s.address)}</span>
+
 <div class="shop-actions">
 <button class="active" data-view-shop="${esc(s.id)}">এই দোকানের হিসাব দেখুন</button>
 <button class="alt" data-copy="${esc(s.access_token)}">QR লিংক কপি</button>
+<button class="alt" data-set-pin="${esc(s.id)}">PIN সেট/পরিবর্তন</button>
 <button class="danger" data-delete-shop="${esc(s.id)}">দোকান মুছুন</button>
-</div></div></div></div>`;
+</div>
+</div>
+</div>
+</div>`;
 }).join("")||"এখনো দোকান যোগ হয়নি।";
 
-$("shops").querySelectorAll("[data-view-shop]").forEach(b=>b.onclick=()=>openShopRecords(b.dataset.viewShop));
-$("shops").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyLink(b.dataset.copy));
-$("shops").querySelectorAll("[data-delete-shop]").forEach(b=>b.onclick=()=>delShop(b.dataset.deleteShop));
+$("shops").querySelectorAll("[data-view-shop]").forEach(b=>
+b.onclick=()=>openShopRecords(b.dataset.viewShop)
+);
+
+$("shops").querySelectorAll("[data-copy]").forEach(b=>
+b.onclick=()=>copyLink(b.dataset.copy)
+);
+
+$("shops").querySelectorAll("[data-set-pin]").forEach(b=>
+b.onclick=()=>changeShopPin(b.dataset.setPin)
+);
+
+$("shops").querySelectorAll("[data-delete-shop]").forEach(b=>
+b.onclick=()=>delShop(b.dataset.deleteShop)
+);
+
 const previous=$("shopSelect").value;
-$("shopSelect").innerHTML=shops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
-if(shops.some(s=>String(s.id)===String(previous)))$("shopSelect").value=previous;
+
+$("shopSelect").innerHTML=shops.map(s=>
+`<option value="${esc(s.id)}">${esc(s.name)}</option>`
+).join("");
+
+if(shops.some(s=>String(s.id)===String(previous))){
+$("shopSelect").value=previous;
+}
+}
+
+/* ADMIN SET OR CHANGE PIN */
+async function changeShopPin(shopId){
+const pin=prompt("এই দোকানের নতুন ৩ সংখ্যার PIN লিখুন।\nউদাহরণ: 012");
+
+if(pin===null)return;
+
+if(!/^\d{3}$/.test(pin)){
+alert("PIN অবশ্যই ৩ সংখ্যার হতে হবে। যেমন: 012");
+return;
+}
+
+try{
+await adminRequest({
+action:"set_pin",
+shop_id:shopId,
+pin:pin
+});
+
+alert("দোকানের PIN সফলভাবে সংরক্ষণ হয়েছে।");
+}catch(e){
+alert("PIN সংরক্ষণ করা যায়নি: "+e.message);
+}
 }
 
 function openShopRecords(shopId){
 const url=new URL(location.href);
-url.searchParams.delete("shop");url.searchParams.set("adminShop",shopId);
+url.searchParams.delete("shop");
+url.searchParams.set("adminShop",shopId);
 window.open(url.toString(),"_blank");
 }
 
 /* ADMIN SHOP PAGE */
 async function loadAdminShopPage(shopId){
-$("app").classList.add("hidden");$("login").classList.add("hidden");$("adminShopPage").classList.remove("hidden");
+$("app").classList.add("hidden");
+$("login").classList.add("hidden");
+$("adminShopPage").classList.remove("hidden");
+
 $("adminShopRecords").innerHTML="<tr><td colspan='5'>হিসাব লোড হচ্ছে…</td></tr>";
-const {data:shop,error:shopError}=await db.from("shops").select("*").eq("id",shopId).maybeSingle();
+
+const {data:shop,error:shopError}=await db.from("shops")
+.select("id,name,address,vat_number,shop_code,access_token,created_at")
+.eq("id",shopId)
+.maybeSingle();
+
 if(shopError)throw new Error("দোকানের তথ্য লোড হয়নি: "+shopError.message);
 if(!shop)throw new Error("দোকানটি খুঁজে পাওয়া যায়নি।");
-currentAdminShop=shop;shops=[shop];
-const {data:list,error:recordsError}=await db.from("records").select("*").eq("shop_id",shopId);
+
+currentAdminShop=shop;
+shops=[shop];
+
+const {data:list,error:recordsError}=await db.from("records")
+.select("*")
+.eq("shop_id",shopId);
+
 if(recordsError)throw new Error("দোকানের হিসাব লোড হয়নি: "+recordsError.message);
+
 adminShopRecords=(list||[]).sort((a,b)=>compareSerial(a.serial_number,b.serial_number));
 records=adminShopRecords;
+
 $("adminShopName").textContent=shop.name||"দোকান";
 $("adminShopAddress").textContent=shop.address?"ঠিকানা: "+shop.address:"";
 $("adminShopVat").textContent=shop.vat_number?"P. IVA: "+shop.vat_number:"";
+
 renderAdminShopRecords();
 }
 
 function renderAdminShopRecords(){
 const list=[...adminShopRecords].sort((a,b)=>compareSerial(a.serial_number,b.serial_number));
 const total=list.reduce((sum,r)=>sum+(Number(r.corrispettivi)||0),0);
-$("adminShopSummary").textContent="দোকান: "+(currentAdminShop?.name||"")+" · মোট হিসাব: "+list.length+"টি · মোট CORRISPETTIVI: "+money(total);
+
+$("adminShopSummary").textContent=
+"দোকান: "+(currentAdminShop?.name||"")+
+" · মোট হিসাব: "+list.length+"টি · মোট CORRISPETTIVI: "+money(total);
+
 $("adminShopRecords").innerHTML=list.length?list.map(r=>`
 <tr>
-<td>${esc(r.record_date)}</td><td>${esc(r.serial_number||"—")}</td><td>${money(r.corrispettivi)}</td>
-<td>${r.image_path?`<button class="alt" data-admin-image="${esc(r.id)}">ছবি দেখুন</button><button class="alt" data-admin-imgdl="${esc(r.id)}">ডাউনলোড</button>`:"—"}</td>
+<td>${esc(r.record_date)}</td>
+<td>${esc(r.serial_number||"—")}</td>
+<td>${money(r.corrispettivi)}</td>
+<td>
+${r.image_path?`
+<button class="alt" data-admin-image="${esc(r.id)}">ছবি দেখুন</button>
+<button class="alt" data-admin-imgdl="${esc(r.id)}">ডাউনলোড</button>
+`:"—"}
+</td>
 <td><button class="active" data-admin-edit="${esc(r.id)}">Edit</button></td>
-</tr>`).join(""):"<tr><td colspan='5'>এই দোকানে এখনো কোনো হিসাব জমা হয়নি।</td></tr>";
+</tr>
+`).join(""):"<tr><td colspan='5'>এই দোকানে এখনো কোনো হিসাব জমা হয়নি।</td></tr>";
 
-$("adminShopRecords").querySelectorAll("[data-admin-image]").forEach(b=>b.onclick=async()=>{
-try{window.open(await getImageUrl(b.dataset.adminImage,currentAdminShop.access_token,"admin",await currentSession()),"_blank","noopener");}
-catch(e){alert("ছবি খোলা যায়নি: "+e.message);}
+$("adminShopRecords").querySelectorAll("[data-admin-image]").forEach(b=>
+b.onclick=async()=>{
+try{
+window.open(
+await getImageUrl(
+b.dataset.adminImage,
+currentAdminShop.access_token,
+"admin",
+await currentSession()
+),
+"_blank",
+"noopener"
+);
+}catch(e){
+alert("ছবি খোলা যায়নি: "+e.message);
+}
 });
-$("adminShopRecords").querySelectorAll("[data-admin-imgdl]").forEach(b=>b.onclick=async()=>{
-try{await downloadImage(b.dataset.adminImgdl,currentAdminShop.access_token,"admin",await currentSession());}
-catch(e){alert(e.message);}
+
+$("adminShopRecords").querySelectorAll("[data-admin-imgdl]").forEach(b=>
+b.onclick=async()=>{
+try{
+await downloadImage(
+b.dataset.adminImgdl,
+currentAdminShop.access_token,
+"admin",
+await currentSession()
+);
+}catch(e){
+alert(e.message);
+}
 });
-$("adminShopRecords").querySelectorAll("[data-admin-edit]").forEach(b=>b.onclick=()=>startAdminEdit(b.dataset.adminEdit));
+
+$("adminShopRecords").querySelectorAll("[data-admin-edit]").forEach(b=>
+b.onclick=()=>startAdminEdit(b.dataset.adminEdit)
+);
 }
 
 /* ADMIN EDIT */
 function startAdminEdit(recordId){
-const r=adminShopRecords.find(x=>String(x.id)===String(recordId));if(!r)return;
+const r=adminShopRecords.find(x=>String(x.id)===String(recordId));
+if(!r)return;
+
 $("adminEditForm").classList.remove("hidden");
-$("editRecordId").value=r.id;$("editDate").value=r.record_date||"";
-$("editSerial").value=r.serial_number||"";$("editAmount").value=r.corrispettivi??"";
-$("editNotes").value=r.notes||"";$("adminEditMsg").textContent="";
+$("editRecordId").value=r.id;
+$("editDate").value=r.record_date||"";
+$("editSerial").value=r.serial_number||"";
+$("editAmount").value=r.corrispettivi??"";
+$("editNotes").value=r.notes||"";
+$("adminEditMsg").textContent="";
+
 $("adminEditForm").scrollIntoView({behavior:"smooth",block:"center"});
 }
 
 $("adminEditForm").onsubmit=async e=>{
 e.preventDefault();
-const id=$("editRecordId").value,date=$("editDate").value,serial=$("editSerial").value.trim(),amount=$("editAmount").value,notes=$("editNotes").value.trim();
-if(!date||!serial||!Number.isFinite(Number(amount))||Number(amount)<0){setMessage($("adminEditMsg"),"সঠিক তথ্য লিখুন।");return;}
-$("saveAdminEdit").disabled=true;$("adminEditMsg").textContent="আপডেট হচ্ছে…";
+
+const id=$("editRecordId").value;
+const date=$("editDate").value;
+const serial=$("editSerial").value.trim();
+const amount=$("editAmount").value;
+const notes=$("editNotes").value.trim();
+
+if(!date||!serial||!Number.isFinite(Number(amount))||Number(amount)<0){
+setMessage($("adminEditMsg"),"সঠিক তথ্য লিখুন।");
+return;
+}
+
+$("saveAdminEdit").disabled=true;
+$("adminEditMsg").textContent="আপডেট হচ্ছে…";
+
 try{
-await adminRequest({action:"update",record_id:id,shop_token:currentAdminShop.access_token,record_date:date,serial_number:serial,corrispettivi:amount,notes});
+await adminRequest({
+action:"update",
+record_id:id,
+shop_token:currentAdminShop.access_token,
+record_date:date,
+serial_number:serial,
+corrispettivi:amount,
+notes
+});
+
 setMessage($("adminEditMsg"),"হিসাব সফলভাবে আপডেট হয়েছে।",true);
-const {data,error}=await db.from("records").select("*").eq("shop_id",currentAdminShop.id);
+
+const {data,error}=await db.from("records")
+.select("*")
+.eq("shop_id",currentAdminShop.id);
+
 if(error)throw error;
+
 adminShopRecords=(data||[]).sort((a,b)=>compareSerial(a.serial_number,b.serial_number));
-records=adminShopRecords;renderAdminShopRecords();$("adminEditForm").classList.add("hidden");
-}catch(err){setMessage($("adminEditMsg"),err.message);}
-finally{$("saveAdminEdit").disabled=false;}
+records=adminShopRecords;
+
+renderAdminShopRecords();
+$("adminEditForm").classList.add("hidden");
+
+}catch(err){
+setMessage($("adminEditMsg"),err.message);
+}finally{
+$("saveAdminEdit").disabled=false;
+}
 };
+
 $("cancelAdminEdit").onclick=()=>$("adminEditForm").classList.add("hidden");
 
 /* NAVIGATION */
 $("backToAdmin").onclick=()=>{
-const url=new URL(location.href);url.searchParams.delete("adminShop");url.searchParams.delete("shop");location.href=url.toString();
+const url=new URL(location.href);
+url.searchParams.delete("adminShop");
+url.searchParams.delete("shop");
+location.href=url.toString();
 };
-$("shopPageLogout").onclick=async()=>{await db.auth.signOut();location.href=location.pathname;};
+
+$("shopPageLogout").onclick=async()=>{
+await db.auth.signOut();
+location.href=location.pathname;
+};
+
 $("shopPagePdf").onclick=async()=>{
-const b=$("shopPagePdf");b.disabled=true;
-try{await makeBulkPdf(adminShopRecords,[currentAdminShop]);}
-catch(e){alert(e.message);}
-finally{b.disabled=false;}
+const b=$("shopPagePdf");
+b.disabled=true;
+
+try{
+await makeBulkPdf(adminShopRecords,[currentAdminShop]);
+}catch(e){
+alert(e.message);
+}finally{
+b.disabled=false;
+}
 };
+
 $("shopPageCsv").onclick=()=>{
 const safeName=(currentAdminShop?.name||"negozio").replace(/[^a-z0-9]/gi,"-");
 exportCsv(adminShopRecords,"corrispettivi-"+safeName+".csv",[currentAdminShop]);
@@ -607,13 +1023,29 @@ exportCsv(adminShopRecords,"corrispettivi-"+safeName+".csv",[currentAdminShop]);
 /* OTHER */
 async function copyLink(token){
 const url=location.origin+location.pathname+"?shop="+encodeURIComponent(token);
-try{await navigator.clipboard.writeText(url);alert("QR লিংক কপি হয়েছে");}
-catch{prompt("এই লিংক কপি করুন:",url);}
+
+try{
+await navigator.clipboard.writeText(url);
+alert("QR লিংক কপি হয়েছে");
+}catch{
+prompt("এই লিংক কপি করুন:",url);
 }
+}
+
 async function delShop(id){
 if(!confirm("দোকানটি এবং সংশ্লিষ্ট রেকর্ড মুছবেন?"))return;
+
 const {error}=await db.from("shops").delete().eq("id",id);
-if(error)alert(error.message);else{try{await refresh();}catch(e){alert(e.message);}}
+
+if(error){
+alert(error.message);
+}else{
+try{
+await refresh();
+}catch(e){
+alert(e.message);
+}
+}
 }
 
 /* ADMIN INIT */
@@ -621,49 +1053,139 @@ function initAdmin(){
 previewImage("adminPhoto","adminPreview");
 
 $("loginForm").onsubmit=async e=>{
-e.preventDefault();$("loginButton").disabled=true;$("loginMsg").textContent="লগইন হচ্ছে…";
+e.preventDefault();
+
+$("loginButton").disabled=true;
+$("loginMsg").textContent="লগইন হচ্ছে…";
+
 try{
-const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+const {data,error}=await db.auth.signInWithPassword({
+email:$("email").value.trim(),
+password:$("password").value
+});
+
 if(error)throw error;
-if(data.user.email?.toLowerCase()!==ADMIN){await db.auth.signOut();throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");}
+
+if(data.user.email?.toLowerCase()!==ADMIN){
+await db.auth.signOut();
+throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");
+}
+
 await showAdmin(data.user.email);
-}catch(err){$("loginMsg").textContent=err.message;}
-finally{$("loginButton").disabled=false;}
+
+}catch(err){
+$("loginMsg").textContent=err.message;
+}finally{
+$("loginButton").disabled=false;
+}
 };
 
 $("reset").onclick=async()=>{
-const {error}=await db.auth.resetPasswordForEmail($("email").value.trim(),{redirectTo:location.origin+location.pathname});
-$("loginMsg").textContent=error?error.message:"ইমেইল থাকলে reset link পাঠানো হয়েছে।";
-};
-$("logout").onclick=async()=>{await db.auth.signOut();location.reload();};
+const {error}=await db.auth.resetPasswordForEmail(
+$("email").value.trim(),
+{redirectTo:location.origin+location.pathname}
+);
 
+$("loginMsg").textContent=error
+?error.message
+:"ইমেইল থাকলে reset link পাঠানো হয়েছে।";
+};
+
+$("logout").onclick=async()=>{
+await db.auth.signOut();
+location.reload();
+};
+
+/* NEW SHOP WITH PIN */
 $("shopForm").onsubmit=async e=>{
-e.preventDefault();$("shopSubmit").disabled=true;
+e.preventDefault();
+
+const pin=$("shopPin").value;
+
+if(!/^\d{3}$/.test(pin)){
+setMessage($("shopMsg"),"দোকানের PIN অবশ্যই ৩ সংখ্যার হতে হবে।");
+return;
+}
+
+$("shopSubmit").disabled=true;
+
+let newShopId=null;
+
 try{
-const {error}=await db.from("shops").insert({
-name:$("name").value.trim(),address:$("address").value.trim(),
-vat_number:$("vat").value.trim(),shop_code:$("code").value.trim()||null
-});
+const {data:newShop,error}=await db.from("shops").insert({
+name:$("name").value.trim(),
+address:$("address").value.trim(),
+vat_number:$("vat").value.trim(),
+shop_code:$("code").value.trim()||null
+})
+.select("id")
+.single();
+
 if(error)throw error;
-e.target.reset();setMessage($("shopMsg"),"দোকান সংরক্ষণ হয়েছে।",true);await refresh();
-}catch(err){setMessage($("shopMsg"),err.message);}
-finally{$("shopSubmit").disabled=false;}
+
+newShopId=newShop.id;
+
+// Server-side PIN hash set
+await adminRequest({
+action:"set_pin",
+shop_id:newShopId,
+pin
+});
+
+e.target.reset();
+
+setMessage(
+$("shopMsg"),
+"দোকান ও PIN সফলভাবে সংরক্ষণ হয়েছে।",
+true
+);
+
+await refresh();
+
+}catch(err){
+if(newShopId){
+await db.from("shops").delete().eq("id",newShopId);
+}
+
+setMessage($("shopMsg"),"দোকান/PIN সংরক্ষণ করা যায়নি: "+err.message);
+
+try{
+await refresh();
+}catch{}
+}finally{
+$("shopSubmit").disabled=false;
+}
 };
 
-/* ADMIN RECORD UPLOAD - IMAGE OPTIONAL */
+/* ADMIN RECORD UPLOAD — IMAGE OPTIONAL */
 $("recordForm").onsubmit=async e=>{
 e.preventDefault();
+
 const shop=shops.find(s=>String(s.id)===String($("shopSelect").value));
 const file=$("adminPhoto").files[0]||null;
-if(!shop){setMessage($("recordMsg"),"দোকান নির্বাচন করুন।");return;}
+
+if(!shop){
+setMessage($("recordMsg"),"দোকান নির্বাচন করুন।");
+return;
+}
+
 if(file&&(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10*1024*1024)){
-setMessage($("recordMsg"),"JPG, PNG অথবা WEBP ছবি দিন। সর্বোচ্চ ১০ MB।");return;
+setMessage($("recordMsg"),"JPG, PNG অথবা WEBP ছবি দিন। সর্বোচ্চ ১০ MB।");
+return;
 }
-const date=$("date").value,serial=$("serial").value.trim(),amount=$("amount").value;
+
+const date=$("date").value;
+const serial=$("serial").value.trim();
+const amount=$("amount").value;
+
 if(!date||!serial||amount===""||!Number.isFinite(Number(amount))||Number(amount)<0){
-setMessage($("recordMsg"),"তারিখ, Serial Number এবং টাকার পরিমাণ সঠিকভাবে লিখুন।");return;
+setMessage($("recordMsg"),"তারিখ, Serial Number এবং টাকার পরিমাণ সঠিকভাবে লিখুন।");
+return;
 }
-$("recordSubmit").disabled=true;$("recordMsg").textContent="জমা হচ্ছে…";
+
+$("recordSubmit").disabled=true;
+$("recordMsg").textContent="জমা হচ্ছে…";
+
 try{
 await adminRequest({
 shop_token:shop.access_token,
@@ -673,29 +1195,51 @@ corrispettivi:amount,
 cumulative_total:$("cumulative").value||"",
 notes:$("notes").value.trim()
 },file);
-e.target.reset();$("adminPreview").replaceChildren();
-setMessage($("recordMsg"),file?"ছবি ও হিসাব সংরক্ষণ হয়েছে।":"ছবি ছাড়া হিসাব সংরক্ষণ হয়েছে।",true);
+
+e.target.reset();
+$("adminPreview").replaceChildren();
+
+setMessage(
+$("recordMsg"),
+file?"ছবি ও হিসাব সংরক্ষণ হয়েছে।":"ছবি ছাড়া হিসাব সংরক্ষণ হয়েছে।",
+true
+);
+
 await refresh();
-}catch(err){setMessage($("recordMsg"),err.message);}
-finally{$("recordSubmit").disabled=false;}
+
+}catch(err){
+setMessage($("recordMsg"),err.message);
+}finally{
+$("recordSubmit").disabled=false;
+}
 };
 
 db.auth.onAuthStateChange((_event,session)=>{
 if(!session){
-$("app").classList.add("hidden");$("adminShopPage").classList.add("hidden");$("login").classList.remove("hidden");
+$("app").classList.add("hidden");
+$("adminShopPage").classList.add("hidden");
+$("login").classList.remove("hidden");
 }
 });
+
 startAdmin();
 }
 
 async function showAdmin(email){
-$("login").classList.add("hidden");$("who").textContent="Admin: "+email;
+$("login").classList.add("hidden");
+$("who").textContent="Admin: "+email;
+
 if(adminShopId){
-$("app").classList.add("hidden");$("adminShopPage").classList.remove("hidden");
+$("app").classList.add("hidden");
+$("adminShopPage").classList.remove("hidden");
+
 $("adminShopWho").textContent="Admin: "+email;
+
 await loadAdminShopPage(adminShopId);
 }else{
-$("adminShopPage").classList.add("hidden");$("app").classList.remove("hidden");
+$("adminShopPage").classList.add("hidden");
+$("app").classList.remove("hidden");
+
 await refresh();
 }
 }
@@ -703,14 +1247,23 @@ await refresh();
 async function startAdmin(){
 try{
 const {data:{session},error}=await db.auth.getSession();
+
 if(error)throw error;
-if(session?.user?.email?.toLowerCase()===ADMIN)await showAdmin(session.user.email);
-}catch(e){$("loginMsg").textContent=e.message;}
+
+if(session?.user?.email?.toLowerCase()===ADMIN){
+await showAdmin(session.user.email);
+}
+}catch(e){
+$("loginMsg").textContent=e.message;
+}
 }
 
 /* ROUTING */
-if(shopToken)initStaff();
-else initAdmin();
+if(shopToken){
+initStaff();
+}else{
+initAdmin();
+}
 </script>
 </body>
 </html>
