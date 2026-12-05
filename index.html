@@ -26,6 +26,7 @@ td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd;font-size:14px}
 img.receipt{max-width:160px;max-height:220px;object-fit:contain;border:1px solid #ddd;border-radius:8px;margin:6px 0}
 .historyItem{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .historyActions{display:flex;gap:5px;flex-wrap:wrap}
+.serial-info{background:#edf5ef;border:1px solid #cbded0;padding:10px;border-radius:8px;margin:5px 0 12px;font-size:13px}
 @media(max-width:600px){.row{grid-template-columns:1fr}}
 </style>
 
@@ -48,10 +49,10 @@ Gestione negozi e registrazione corrispettivi
 
 <p class="muted">
 রসিদের ছবি একবার নির্বাচন করুন। OCR তারিখ ও দৈনিক CORRISPETTIVI পড়ার চেষ্টা করবে।
-সিরিয়াল নম্বর রসিদ দেখে লিখুন।
 </p>
 
 <form id="staffForm">
+
 <label>রসিদের ছবি</label>
 <input id="staffFiles" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required>
 
@@ -60,8 +61,18 @@ Gestione negozi e registrazione corrispettivi
 <label>তারিখ</label>
 <input id="staffDate" type="date" required>
 
+<label>Serial Number দেওয়ার পদ্ধতি</label>
+<select id="staffSerialMode">
+<option value="auto">Auto Serial — অটোমেটিক নম্বর</option>
+<option value="manual">Manual Serial — নিজের নম্বর লিখব</option>
+</select>
+
+<div id="staffAutoInfo" class="serial-info">
+Auto Serial চালু আছে। আগের সর্বোচ্চ নম্বরের পরের নম্বর অটোমেটিক বসবে।
+</div>
+
 <label>আসল রসিদ Serial Number</label>
-<input id="staffSerial" maxlength="100" placeholder="রসিদ থেকে সিরিয়াল লিখুন" required>
+<input id="staffSerial" maxlength="100" placeholder="অটোমেটিক সিরিয়াল" required>
 
 <label>দৈনিক CORRISPETTIVI (€)</label>
 <input id="staffAmount" type="number" step=".01" min="0" required>
@@ -160,8 +171,18 @@ P.IVA
 <label>তারিখ</label>
 <input id="date" type="date" required>
 
+<label>Serial Number দেওয়ার পদ্ধতি</label>
+<select id="serialMode">
+<option value="auto">Auto Serial — অটোমেটিক নম্বর</option>
+<option value="manual">Manual Serial — নিজের নম্বর লিখব</option>
+</select>
+
+<div id="adminAutoInfo" class="serial-info">
+Auto Serial চালু আছে। আগের সর্বোচ্চ নম্বরের পরের নম্বর অটোমেটিক বসবে।
+</div>
+
 <label>আসল রসিদ Serial Number</label>
-<input id="serial" maxlength="100" placeholder="রসিদ থেকে সিরিয়াল লিখুন" required>
+<input id="serial" maxlength="100" placeholder="অটোমেটিক সিরিয়াল" required>
 
 <label>দৈনিক CORRISPETTIVI (€)</label>
 <input id="amount" type="number" step=".01" min="0" required>
@@ -241,6 +262,117 @@ const setMessage=(el,msg,ok=false)=>{
 el.textContent=msg;
 el.className=ok?"ok":"err";
 };
+
+
+/* =========================================
+   SERIAL NUMBER MANAGEMENT
+   Auto Serial এবং Manual Serial
+========================================= */
+
+// সংখ্যার সিরিয়াল ছোট থেকে বড় সাজানোর নিয়ম
+function compareSerial(a,b){
+
+return String(a??"").localeCompare(
+String(b??""),
+"en",
+{
+numeric:true,
+sensitivity:"base"
+}
+);
+
+}
+
+
+// আগের রেকর্ড থেকে সর্বোচ্চ সংখ্যার সিরিয়াল বের করে পরের নম্বর
+function getNextSerial(recordList){
+
+let maxNumber=0;
+
+(recordList||[]).forEach(r=>{
+
+const value=String(r.serial_number??"").trim();
+
+// শুধু সম্পূর্ণ সংখ্যার Serial গণনা হবে
+if(/^\d+$/.test(value)){
+
+const n=Number(value);
+
+if(Number.isSafeInteger(n)&&n>maxNumber){
+maxNumber=n;
+}
+
+}
+
+});
+
+return String(maxNumber+1);
+
+}
+
+
+// Auto/Manual অনুযায়ী Serial Input নিয়ন্ত্রণ
+function configureSerialMode(modeElement,inputElement,infoElement,recordList=[]){
+
+const isAuto=modeElement.value==="auto";
+
+inputElement.readOnly=isAuto;
+
+inputElement.required=true;
+
+if(isAuto){
+
+inputElement.value=getNextSerial(recordList);
+inputElement.placeholder="অটোমেটিক সিরিয়াল নম্বর";
+
+infoElement.textContent=
+"Auto Serial চালু আছে। পরবর্তী সিরিয়াল নম্বর: "+
+inputElement.value;
+
+}else{
+
+inputElement.readOnly=false;
+inputElement.value="";
+inputElement.placeholder="রসিদ থেকে নিজের Serial Number লিখুন";
+
+infoElement.textContent=
+"Manual Serial চালু আছে। রসিদের আসল সিরিয়াল নম্বর লিখুন।";
+
+}
+
+}
+
+
+// Admin-এর নির্দিষ্ট দোকানের পরবর্তী Serial
+async function getAdminNextSerial(shopId){
+
+const {data,error}=await db
+.from("records")
+.select("serial_number")
+.eq("shop_id",shopId);
+
+if(error){
+throw new Error("আগের Serial Number লোড করা যায়নি: "+error.message);
+}
+
+return getNextSerial(data||[]);
+
+}
+
+
+// Staff দোকানের সর্বশেষ রেকর্ড থেকে পরবর্তী Serial
+async function getStaffNextSerial(){
+
+const d=await staffApi({action:"list"});
+
+const list=Array.isArray(d.records)?d.records:[];
+
+window.staffPdfRecords=list;
+
+return getNextSerial(list);
+
+}
+
 
 
 function parseItalianAmount(s){
@@ -371,7 +503,7 @@ status.textContent="OCR শেষ: "+
 [
 p.date?"তারিখ পাওয়া গেছে":"তারিখ হাতে দিন",
 p.amount?"CORRISPETTIVI পাওয়া গেছে":"পরিমাণ হাতে দিন",
-"সিরিয়াল রসিদ দেখে হাতে যাচাই করে লিখুন"
+"সিরিয়াল নম্বর Auto/Manual পদ্ধতিতে নির্ধারণ করুন"
 ].join(" · ")+"।";
 
 }catch(e){
@@ -386,6 +518,7 @@ ocrBusy=false;
 }
 
 }
+
 
 
 async function invokeFunction(formData,{mode="staff",session=null}={}){
@@ -432,13 +565,13 @@ return invokeFunction(fd,{mode:"staff"});
 }
 
 
-async function uploadStaff(file){
+async function uploadStaff(file,serialNumber){
 
 const fd=new FormData();
 
 fd.append("shop_token",shopToken);
 fd.append("record_date",$("staffDate").value);
-fd.append("serial_number",$("staffSerial").value.trim());
+fd.append("serial_number",serialNumber);
 fd.append("corrispettivi",$("staffAmount").value);
 fd.append("file",file);
 
@@ -495,21 +628,6 @@ setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 ==================================================
 MONTHLY PDF REGISTER
 প্রতিটি দোকান ও প্রতিটি মাসের জন্য আলাদা পৃষ্ঠা।
-
-PDF-এ থাকবে:
-- দোকানের নাম
-- দোকানের ঠিকানা
-- P.IVA
-- মাস ও বছর
-- প্রতিদিনের তারিখ
-- দৈনিক CORRISPETTIVI
-- মাসিক মোট
-
-PDF-এ থাকবে না:
-- Serial Number
-- রসিদের ছবি
-- Notes
-- TOT. CUMULATIVI
 ==================================================
 */
 
@@ -554,13 +672,9 @@ if(!/^\d{4}-\d{2}$/.test(monthKey))return;
 let shop;
 
 if(shopList.length===1){
-
 shop=shopList[0];
-
 }else{
-
 shop=shopMap.get(String(r.shop_id));
-
 }
 
 if(!shop){
@@ -623,18 +737,6 @@ throw new Error("সঠিক তারিখসহ কোনো হিসাব
 
 
 const pageWidth=297;
-const pageHeight=210;
-
-
-function addText(text,x,y,size=10,bold=false){
-
-doc.setFont("helvetica",bold?"bold":"normal");
-doc.setFontSize(size);
-
-doc.text(String(text||""),x,y);
-
-}
-
 
 function addCentered(text,y,size=12,bold=false){
 
@@ -667,11 +769,6 @@ month:"long"
 
 const daysInMonth=new Date(year,month,0).getDate();
 
-
-// ======================================
-// দোকানের তথ্য ও শিরোনাম
-// ======================================
-
 let y=12;
 
 addCentered("REGISTRO DEI CORRISPETTIVI",y,16,true);
@@ -681,17 +778,14 @@ y+=9;
 doc.setFont("helvetica","bold");
 doc.setFontSize(12);
 
-const shopName=String(shop.name||"");
-
 const nameLines=doc.splitTextToSize(
-shopName||"NEGOZIO",
+String(shop.name||"NEGOZIO"),
 250
 );
 
 doc.text(nameLines,pageWidth/2,y,{align:"center"});
 
 y+=Math.max(6,nameLines.length*5);
-
 
 doc.setFont("helvetica","normal");
 doc.setFontSize(9);
@@ -707,7 +801,6 @@ doc.text(addressLines,pageWidth/2,y,{align:"center"});
 y+=Math.max(5,addressLines.length*4);
 
 }
-
 
 const vat=String(shop.vat_number||"");
 
@@ -727,11 +820,6 @@ y+=6;
 
 }
 
-
-// ======================================
-// মাস ও বছর
-// ======================================
-
 y+=2;
 
 doc.setFont("helvetica","bold");
@@ -745,11 +833,6 @@ y,
 );
 
 y+=9;
-
-
-// ======================================
-// টেবিলের হেডার
-// ======================================
 
 const left=14;
 const right=283;
@@ -773,19 +856,9 @@ doc.text("CORRISPETTIVI (€)",100,y);
 
 doc.setDrawColor(120,135,125);
 
-doc.line(
-left,
-y+3,
-right,
-y+3
-);
+doc.line(left,y+3,right,y+3);
 
 y+=8;
-
-
-// ======================================
-// প্রতিদিনের হিসাব
-// ======================================
 
 doc.setFont("helvetica","normal");
 doc.setFontSize(9);
@@ -810,32 +883,15 @@ year;
 doc.text(dateText,25,y);
 
 if(amount!==0){
-
-doc.text(
-money(amount),
-100,
-y
-);
-
+doc.text(money(amount),100,y);
 }
 
 doc.setDrawColor(205,211,206);
-
-doc.line(
-left,
-y+2,
-right,
-y+2
-);
+doc.line(left,y+2,right,y+2);
 
 y+=rowHeight;
 
 }
-
-
-// ======================================
-// মাসিক মোট
-// ======================================
 
 y+=3;
 
@@ -850,17 +906,7 @@ doc.setFont("helvetica","bold");
 doc.setFontSize(11);
 
 doc.text("TOTALE MENSILE",25,y);
-
-doc.text(
-money(monthlyTotal),
-100,
-y
-);
-
-
-// ======================================
-// পৃষ্ঠার নিচের লেখা
-// ======================================
+doc.text(money(monthlyTotal),100,y);
 
 doc.setFont("helvetica","normal");
 doc.setFontSize(8);
@@ -890,6 +936,20 @@ $("staff").classList.remove("hidden");
 $("staffHistory").classList.remove("hidden");
 
 
+// Staff Serial Mode
+$("staffSerialMode").addEventListener("change",()=>{
+
+configureSerialMode(
+$("staffSerialMode"),
+$("staffSerial"),
+$("staffAutoInfo"),
+window.staffPdfRecords||[]
+);
+
+});
+
+
+// Staff ছবি নির্বাচন
 $("staffFiles").addEventListener("change",async e=>{
 
 const f=e.target.files[0];
@@ -916,6 +976,7 @@ amount:$("staffAmount")
 });
 
 
+
 async function loadHistory(){
 
 try{
@@ -933,14 +994,20 @@ vat_number:""
 };
 
 
+// Serial Number অনুযায়ী সাজানো
+const sortedList=[...list].sort((a,b)=>
+compareSerial(a.serial_number,b.serial_number)
+);
+
+
 $("staffSummary").textContent=
 "মোট হিসাব: "+list.length+"টি"+
 (list.length?" · সর্বশেষ তারিখ: "+(list.map(x=>x.record_date).sort().reverse()[0]||"—"):"");
 
 
-$("staffHistoryList").innerHTML=list.length?
+$("staffHistoryList").innerHTML=sortedList.length?
 
-list.map(r=>`
+sortedList.map(r=>`
 
 <div class="historyItem">
 
@@ -964,6 +1031,19 @@ ${money(r.corrispettivi)}
 `).join(""):
 
 "এখনো কোনো হিসাব জমা হয়নি।";
+
+
+// নতুন Auto Serial আপডেট
+if($("staffSerialMode").value==="auto"){
+
+configureSerialMode(
+$("staffSerialMode"),
+$("staffSerial"),
+$("staffAutoInfo"),
+list
+);
+
+}
 
 
 $("staffHistoryList").querySelectorAll("[data-view]").forEach(b=>{
@@ -1076,6 +1156,7 @@ $("staffHistoryList").className="err";
 
 
 
+// Staff Submit
 $("staffForm").onsubmit=async e=>{
 
 e.preventDefault();
@@ -1089,24 +1170,38 @@ return;
 
 }
 
-if(!$("staffSerial").value.trim()){
-
-setMessage($("staffMsg"),"রসিদের আসল সিরিয়াল নম্বর লিখুন।");
-$("staffSerial").focus();
-return;
-
-}
-
 $("staffSubmit").disabled=true;
 $("staffMsg").textContent="জমা হচ্ছে…";
 
 try{
 
-const d=await uploadStaff(f);
+let serialNumber="";
+
+if($("staffSerialMode").value==="auto"){
+
+// সর্বশেষ রেকর্ড থেকে নতুন Auto Serial
+serialNumber=await getStaffNextSerial();
+
+$("staffSerial").value=serialNumber;
+
+}else{
+
+serialNumber=$("staffSerial").value.trim();
+
+if(!serialNumber){
+throw new Error("রসিদের আসল সিরিয়াল নম্বর লিখুন।");
+}
+
+}
+
+
+// Serial Number দিয়ে ছবি ও হিসাব জমা
+const d=await uploadStaff(f,serialNumber);
 
 setMessage(
 $("staffMsg"),
-"সফলভাবে জমা হয়েছে"+(d.shop?" · "+d.shop:""),
+"সফলভাবে জমা হয়েছে · Serial Number: "+serialNumber+
+(d.shop?" · "+d.shop:""),
 true
 );
 
@@ -1267,7 +1362,32 @@ $("shopSelect").innerHTML=shops.map(s=>`
 `).join("");
 
 
-$("records").innerHTML=records.map(r=>`
+// Admin-এর Serial Mode অনুযায়ী নম্বর
+if($("serialMode").value==="auto"){
+
+const selectedShop=shops.find(s=>s.id===$("shopSelect").value);
+
+const shopRecords=selectedShop?
+records.filter(r=>String(r.shop_id)===String(selectedShop.id)):
+records;
+
+configureSerialMode(
+$("serialMode"),
+$("serial"),
+$("adminAutoInfo"),
+shopRecords
+);
+
+}
+
+
+// Serial Number অনুযায়ী Admin তালিকা সাজানো
+const sortedRecords=[...records].sort((a,b)=>
+compareSerial(a.serial_number,b.serial_number)
+);
+
+
+$("records").innerHTML=sortedRecords.map(r=>`
 
 <tr>
 
@@ -1550,6 +1670,49 @@ $("shopSubmit").disabled=false;
 
 
 
+// Admin Serial Mode পরিবর্তন
+$("serialMode").addEventListener("change",()=>{
+
+const shop=shops.find(s=>s.id===$("shopSelect").value);
+
+const shopRecords=shop?
+records.filter(r=>String(r.shop_id)===String(shop.id)):
+records;
+
+configureSerialMode(
+$("serialMode"),
+$("serial"),
+$("adminAutoInfo"),
+shopRecords
+);
+
+});
+
+
+// দোকান পরিবর্তন করলে Auto Serial আপডেট
+$("shopSelect").addEventListener("change",()=>{
+
+if($("serialMode").value==="auto"){
+
+const shop=shops.find(s=>s.id===$("shopSelect").value);
+
+const shopRecords=shop?
+records.filter(r=>String(r.shop_id)===String(shop.id)):
+records;
+
+configureSerialMode(
+$("serialMode"),
+$("serial"),
+$("adminAutoInfo"),
+shopRecords
+);
+
+}
+
+});
+
+
+
 $("adminPhoto").onchange=async e=>{
 
 const f=e.target.files[0];
@@ -1568,6 +1731,7 @@ amount:$("amount")
 
 
 
+// Admin হিসাব জমা
 $("recordForm").onsubmit=async e=>{
 
 e.preventDefault();
@@ -1589,35 +1753,52 @@ return;
 
 }
 
-if(!$("serial").value.trim()){
-
-setMessage($("recordMsg"),"রসিদের আসল সিরিয়াল নম্বর লিখুন।");
-$("serial").focus();
-return;
-
-}
-
 $("recordSubmit").disabled=true;
 $("recordMsg").textContent="জমা হচ্ছে…";
 
 try{
 
+let serialNumber="";
+
+if($("serialMode").value==="auto"){
+
+// নির্দিষ্ট দোকানের সর্বশেষ Serial থেকে পরবর্তী নম্বর
+serialNumber=await getAdminNextSerial(shop.id);
+
+$("serial").value=serialNumber;
+
+}else{
+
+serialNumber=$("serial").value.trim();
+
+if(!serialNumber){
+throw new Error("রসিদের আসল সিরিয়াল নম্বর লিখুন।");
+}
+
+}
+
+
 await adminRequest({
 
 shop_token:shop.access_token,
 record_date:$("date").value,
-serial_number:$("serial").value.trim(),
+serial_number:serialNumber,
 corrispettivi:$("amount").value,
 cumulative_total:$("cumulative").value||"",
 notes:$("notes").value.trim()
 
 },file);
 
+
 e.target.reset();
 
 $("adminOcrMsg").textContent="";
 
-setMessage($("recordMsg"),"হিসাব ও ছবি সংরক্ষণ হয়েছে।",true);
+setMessage(
+$("recordMsg"),
+"হিসাব ও ছবি সংরক্ষণ হয়েছে। Serial Number: "+serialNumber,
+true
+);
 
 await refresh();
 
@@ -1635,11 +1816,16 @@ $("recordSubmit").disabled=false;
 
 
 
+// CSV Export — Serial Number অনুযায়ী
 $("csv").onclick=()=>{
+
+const sortedRecords=[...records].sort((a,b)=>
+compareSerial(a.serial_number,b.serial_number)
+);
 
 const rows=[
 ["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],
-...records.map(r=>[
+...sortedRecords.map(r=>[
 shops.find(s=>s.id===r.shop_id)?.name||"",
 r.record_date,
 r.serial_number,
