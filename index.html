@@ -275,10 +275,6 @@ async function downloadImage(recordId,token,mode,session){
  a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
-
-/*
- PDF-তে শুধু তারিখ ও CORRISPETTIVI-এর হিসাব থাকবে।
- Serial Number, দোকানের তথ্য, নোট বা রসিদের ছবি PDF-তে যোগ হবে না।
 */
 async function makeBulkPdf(recordList) {
   if (!window.jspdf?.jsPDF) {
