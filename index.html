@@ -9,16 +9,19 @@
 :root{color-scheme:light}
 body{font:16px system-ui;margin:0;background:#f3f6f4;color:#17231f}
 header{background:#123b32;color:white;padding:22px}
-main{max-width:900px;margin:20px auto;padding:0 14px}
+main{max-width:1000px;margin:20px auto;padding:0 14px}
 .card{background:white;border:1px solid #dce5df;border-radius:14px;padding:17px;margin:14px 0}
 input,select,button{font:inherit;padding:11px;border:1px solid #cbd8d0;border-radius:8px;max-width:100%}
 input,select{width:100%;margin:5px 0 12px;box-sizing:border-box}
 button{background:#123b32;color:white;border:0;cursor:pointer;margin:4px}
 button:disabled{opacity:.55;cursor:not-allowed}
 button.alt{background:#e5eee8;color:#123b32}
+button.active{background:#176c45;color:white}
 .hidden{display:none}
 .muted{color:#65736c;font-size:13px}
 .shop,.historyItem{padding:12px;border:1px solid #dce5df;border-radius:10px;margin:10px 0}
+.shop{background:#fbfdfb}
+.shop.selected{border:2px solid #176c45;background:#eff8f1}
 table{width:100%;border-collapse:collapse}
 td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd;font-size:14px}
 .ok{color:#126b35}
@@ -27,7 +30,18 @@ img.receipt{max-width:160px;max-height:220px;object-fit:contain;border:1px solid
 .historyItem{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .historyActions{display:flex;gap:5px;flex-wrap:wrap}
 .serial-info{background:#edf5ef;border:1px solid #cbded0;padding:10px;border-radius:8px;margin:5px 0 12px;font-size:13px}
-@media(max-width:600px){.row{grid-template-columns:1fr}}
+.shop-header{background:#eaf4ed;border:2px solid #c9dfcf;border-radius:12px;padding:15px;margin:12px 0}
+.shop-header h2{margin:0 0 7px;color:#123b32}
+.shop-address{font-size:15px;color:#40584b}
+.shop-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.qr-area{display:flex;gap:15px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.qr-area img{width:115px;height:115px;border:1px solid #ddd;padding:5px;background:white}
+.filter-summary{background:#edf5ef;border-radius:8px;padding:12px;margin:10px 0}
+.filter-buttons{display:flex;gap:5px;flex-wrap:wrap}
+@media(max-width:600px){
+.row{grid-template-columns:1fr}
+table{min-width:650px}
+}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -44,7 +58,15 @@ Gestione negozi e registrazione corrispettivi
 
 <main>
 
+<!-- STAFF PAGE -->
 <section id="staff" class="card hidden">
+
+<div id="staffShopHeader" class="shop-header">
+<h2 id="staffShopName">দোকানের তথ্য লোড হচ্ছে…</h2>
+<div id="staffShopAddress" class="shop-address"></div>
+<div id="staffShopVat" class="muted"></div>
+</div>
+
 <h3 id="staffTitle">Invio documenti del negozio</h3>
 
 <p class="muted">
@@ -68,7 +90,7 @@ Gestione negozi e registrazione corrispettivi
 </select>
 
 <div id="staffAutoInfo" class="serial-info">
-Auto Serial চালু আছে। আগের সর্বোচ্চ নম্বরের পরের নম্বর অটোমেটিক বসবে।
+Auto Serial চালু আছে।
 </div>
 
 <label>আসল রসিদ Serial Number</label>
@@ -149,12 +171,19 @@ P.IVA
 </div>
 
 
+<!-- SHOP LIST -->
 <div class="card">
-<h3>দোকানের তালিকা ও QR</h3>
+<h3>দোকানের তালিকা ও QR কোড</h3>
+
+<p class="muted">
+যে দোকানের হিসাব দেখতে চান, সেই দোকানের "হিসাব দেখুন" বাটনে ক্লিক করুন।
+</p>
+
 <div id="shops"></div>
 </div>
 
 
+<!-- NEW RECORD -->
 <div class="card">
 <h3>ছবি থেকে নতুন হিসাব</h3>
 
@@ -178,7 +207,7 @@ P.IVA
 </select>
 
 <div id="adminAutoInfo" class="serial-info">
-Auto Serial চালু আছে। আগের সর্বোচ্চ নম্বরের পরের নম্বর অটোমেটিক বসবে।
+Auto Serial চালু আছে।
 </div>
 
 <label>আসল রসিদ Serial Number</label>
@@ -200,8 +229,24 @@ Auto Serial চালু আছে। আগের সর্বোচ্চ ন�
 </div>
 
 
-<div class="card">
+<!-- RECORDS -->
+<div class="card" id="recordsSection">
+
 <h3>হিসাবের তালিকা</h3>
+
+<label>দোকান নির্বাচন করে হিসাব দেখুন</label>
+
+<select id="recordShopFilter">
+<option value="all">সব দোকানের হিসাব</option>
+</select>
+
+<div class="filter-buttons">
+<button type="button" class="alt" id="showAllShops">সব দোকানের হিসাব দেখুন</button>
+</div>
+
+<div id="recordFilterSummary" class="filter-summary">
+সব দোকানের হিসাব দেখানো হচ্ছে।
+</div>
 
 <div style="overflow:auto">
 <table>
@@ -219,8 +264,16 @@ Auto Serial চালু আছে। আগের সর্বোচ্চ ন�
 </table>
 </div>
 
-<button id="allRecordsPdf">সব হিসাব একসাথে PDF ডাউনলোড</button>
-<button id="csv" class="alt">CSV Export</button>
+<br>
+
+<button id="filteredRecordsPdf">নির্বাচিত দোকানের হিসাব PDF</button>
+<button id="allRecordsPdf">সব দোকানের হিসাব PDF</button>
+
+<br>
+
+<button id="csv" class="alt">নির্বাচিত হিসাব CSV</button>
+<button id="allCsv" class="alt">সব দোকানের CSV</button>
+
 </div>
 
 </section>
@@ -264,12 +317,8 @@ el.className=ok?"ok":"err";
 };
 
 
-/* =========================================
-   SERIAL NUMBER MANAGEMENT
-   Auto Serial এবং Manual Serial
-========================================= */
+/* SERIAL NUMBER */
 
-// সংখ্যার সিরিয়াল ছোট থেকে বড় সাজানোর নিয়ম
 function compareSerial(a,b){
 
 return String(a??"").localeCompare(
@@ -284,7 +333,6 @@ sensitivity:"base"
 }
 
 
-// আগের রেকর্ড থেকে সর্বোচ্চ সংখ্যার সিরিয়াল বের করে পরের নম্বর
 function getNextSerial(recordList){
 
 let maxNumber=0;
@@ -293,7 +341,6 @@ let maxNumber=0;
 
 const value=String(r.serial_number??"").trim();
 
-// শুধু সম্পূর্ণ সংখ্যার Serial গণনা হবে
 if(/^\d+$/.test(value)){
 
 const n=Number(value);
@@ -311,13 +358,11 @@ return String(maxNumber+1);
 }
 
 
-// Auto/Manual অনুযায়ী Serial Input নিয়ন্ত্রণ
 function configureSerialMode(modeElement,inputElement,infoElement,recordList=[]){
 
 const isAuto=modeElement.value==="auto";
 
 inputElement.readOnly=isAuto;
-
 inputElement.required=true;
 
 if(isAuto){
@@ -326,14 +371,13 @@ inputElement.value=getNextSerial(recordList);
 inputElement.placeholder="অটোমেটিক সিরিয়াল নম্বর";
 
 infoElement.textContent=
-"Auto Serial চালু আছে। পরবর্তী সিরিয়াল নম্বর: "+
-inputElement.value;
+"Auto Serial চালু আছে। পরবর্তী সিরিয়াল নম্বর: "+inputElement.value;
 
 }else{
 
 inputElement.readOnly=false;
 inputElement.value="";
-inputElement.placeholder="রসিদ থেকে নিজের Serial Number লিখুন";
+inputElement.placeholder="রসিদের আসল সিরিয়াল নম্বর লিখুন";
 
 infoElement.textContent=
 "Manual Serial চালু আছে। রসিদের আসল সিরিয়াল নম্বর লিখুন।";
@@ -343,7 +387,6 @@ infoElement.textContent=
 }
 
 
-// Admin-এর নির্দিষ্ট দোকানের পরবর্তী Serial
 async function getAdminNextSerial(shopId){
 
 const {data,error}=await db
@@ -360,7 +403,6 @@ return getNextSerial(data||[]);
 }
 
 
-// Staff দোকানের সর্বশেষ রেকর্ড থেকে পরবর্তী Serial
 async function getStaffNextSerial(){
 
 const d=await staffApi({action:"list"});
@@ -374,6 +416,8 @@ return getNextSerial(list);
 }
 
 
+
+/* OCR */
 
 function parseItalianAmount(s){
 
@@ -521,6 +565,8 @@ ocrBusy=false;
 
 
 
+/* API */
+
 async function invokeFunction(formData,{mode="staff",session=null}={}){
 
 formData.set("mode",mode);
@@ -624,13 +670,7 @@ setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 
 
 
-/*
-==================================================
-MONTHLY PDF REGISTER
-প্রতিটি দোকান ও প্রতিটি মাসের জন্য আলাদা পৃষ্ঠা।
-==================================================
-*/
-
+/* PDF */
 
 async function makeBulkPdf(recordList,shopList=[]){
 
@@ -929,6 +969,8 @@ doc.save("registro-corrispettivi-mensile.pdf");
 
 
 
+/* STAFF */
+
 function initStaff(){
 
 $("adminArea").classList.add("hidden");
@@ -936,7 +978,6 @@ $("staff").classList.remove("hidden");
 $("staffHistory").classList.remove("hidden");
 
 
-// Staff Serial Mode
 $("staffSerialMode").addEventListener("change",()=>{
 
 configureSerialMode(
@@ -949,7 +990,6 @@ window.staffPdfRecords||[]
 });
 
 
-// Staff ছবি নির্বাচন
 $("staffFiles").addEventListener("change",async e=>{
 
 const f=e.target.files[0];
@@ -994,6 +1034,21 @@ vat_number:""
 };
 
 
+// QR স্ক্যানের পর দোকানের নাম ও ঠিকানা দেখানো
+$("staffShopName").textContent=staffShop.name||d.shop||"দোকানের নাম পাওয়া যায়নি";
+
+$("staffShopAddress").textContent=staffShop.address?
+"ঠিকানা: "+staffShop.address:
+"দোকানের ঠিকানা পাওয়া যায়নি";
+
+$("staffShopVat").textContent=staffShop.vat_number?
+"P. IVA: "+staffShop.vat_number:"";
+
+$("staffTitle").textContent=
+(staffShop.name||d.shop||"দোকান")+
+" — রসিদ ও হিসাব জমা দিন";
+
+
 // Serial Number অনুযায়ী সাজানো
 const sortedList=[...list].sort((a,b)=>
 compareSerial(a.serial_number,b.serial_number)
@@ -1001,7 +1056,8 @@ compareSerial(a.serial_number,b.serial_number)
 
 
 $("staffSummary").textContent=
-"মোট হিসাব: "+list.length+"টি"+
+"দোকান: "+(staffShop.name||d.shop||"")+
+" · মোট হিসাব: "+list.length+"টি"+
 (list.length?" · সর্বশেষ তারিখ: "+(list.map(x=>x.record_date).sort().reverse()[0]||"—"):"");
 
 
@@ -1013,6 +1069,8 @@ sortedList.map(r=>`
 
 <div>
 <b>${esc(r.record_date)}</b>
+<br>
+Serial: ${esc(r.serial_number||"—")}
 <br>
 ${money(r.corrispettivi)}
 </div>
@@ -1033,7 +1091,7 @@ ${money(r.corrispettivi)}
 "এখনো কোনো হিসাব জমা হয়নি।";
 
 
-// নতুন Auto Serial আপডেট
+// Auto Serial update
 if($("staffSerialMode").value==="auto"){
 
 configureSerialMode(
@@ -1179,7 +1237,6 @@ let serialNumber="";
 
 if($("staffSerialMode").value==="auto"){
 
-// সর্বশেষ রেকর্ড থেকে নতুন Auto Serial
 serialNumber=await getStaffNextSerial();
 
 $("staffSerial").value=serialNumber;
@@ -1195,7 +1252,6 @@ throw new Error("রসিদের আসল সিরিয়াল নম্
 }
 
 
-// Serial Number দিয়ে ছবি ও হিসাব জমা
 const d=await uploadStaff(f,serialNumber);
 
 setMessage(
@@ -1257,6 +1313,8 @@ loadHistory();
 
 
 
+/* ADMIN API */
+
 async function adminRequest(payload,file=null){
 
 const {data:{session},error}=await db.auth.getSession();
@@ -1288,6 +1346,8 @@ session
 
 
 
+/* ADMIN REFRESH */
+
 async function refresh(){
 
 const a=await db.from("shops").select("*").order("created_at");
@@ -1315,11 +1375,55 @@ render();
 
 
 
+/* FILTERED RECORDS */
+
+function getSelectedRecords(){
+
+const filter=$("recordShopFilter")?.value||"all";
+
+let list=filter==="all"
+?[...records]
+:records.filter(r=>String(r.shop_id)===String(filter));
+
+list.sort((a,b)=>{
+
+if(filter==="all"){
+
+const shopA=shops.find(s=>String(s.id)===String(a.shop_id))?.name||"";
+const shopB=shops.find(s=>String(s.id)===String(b.shop_id))?.name||"";
+
+const nameCompare=shopA.localeCompare(shopB,"en",{
+sensitivity:"base"
+});
+
+if(nameCompare!==0)return nameCompare;
+
+}
+
+return compareSerial(a.serial_number,b.serial_number);
+
+});
+
+return list;
+
+}
+
+
+
+/* ADMIN RENDER */
+
 function render(){
 
-$("shops").innerHTML=shops.map(s=>`
+// দোকানের তালিকা ও QR কোড
+$("shops").innerHTML=shops.map(s=>{
 
-<div class="shop">
+const selected=$("recordShopFilter").value===String(s.id);
+
+const qrLink=location.origin+location.pathname+"?shop="+s.access_token;
+
+return `
+
+<div class="shop ${selected?"selected":""}">
 
 <b>${esc(s.name)}</b>
 
@@ -1329,23 +1433,61 @@ $("shops").innerHTML=shops.map(s=>`
 ${esc(s.address)} · P.IVA ${esc(s.vat_number)}
 </span>
 
-<br>
+<div class="qr-area">
 
 <img
-width="115"
-alt="QR"
-src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin+location.pathname+"?shop="+s.access_token)}"
+alt="${esc(s.name)} QR Code"
+src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(qrLink)}"
 >
 
+<div>
+<b>${esc(s.name)}</b>
 <br>
+<span class="muted">${esc(s.address)}</span>
+<br>
+<div class="shop-actions">
 
-<button class="alt" data-copy="${esc(s.access_token)}">QR লিংক কপি</button>
+<button class="active" data-view-shop="${esc(s.id)}">
+এই দোকানের হিসাব দেখুন
+</button>
 
-<button class="alt" data-delete-shop="${esc(s.id)}">দোকান মুছুন</button>
+<button class="alt" data-copy="${esc(s.access_token)}">
+QR লিংক কপি
+</button>
+
+<button class="alt" data-delete-shop="${esc(s.id)}">
+দোকান মুছুন
+</button>
+
+</div>
+</div>
 
 </div>
 
-`).join("")||"এখনো দোকান যোগ হয়নি।";
+</div>
+
+`;
+
+}).join("")||"এখনো দোকান যোগ হয়নি।";
+
+
+// দোকানের হিসাব দেখার বাটন
+$("shops").querySelectorAll("[data-view-shop]").forEach(b=>{
+
+b.onclick=()=>{
+
+$("recordShopFilter").value=b.dataset.viewShop;
+
+renderRecords();
+
+$("recordsSection").scrollIntoView({
+behavior:"smooth",
+block:"start"
+});
+
+};
+
+});
 
 
 $("shops").querySelectorAll("[data-copy]").forEach(b=>{
@@ -1357,15 +1499,38 @@ b.onclick=()=>delShop(b.dataset.deleteShop);
 });
 
 
+// Record entry shop select
+const previousShop=$("shopSelect").value;
+
 $("shopSelect").innerHTML=shops.map(s=>`
 <option value="${esc(s.id)}">${esc(s.name)}</option>
 `).join("");
 
+if(shops.some(s=>String(s.id)===String(previousShop))){
+$("shopSelect").value=previousShop;
+}
 
-// Admin-এর Serial Mode অনুযায়ী নম্বর
+
+// Filter dropdown
+const previousFilter=$("recordShopFilter").value;
+
+$("recordShopFilter").innerHTML=`
+<option value="all">সব দোকানের হিসাব</option>
+`+shops.map(s=>`
+<option value="${esc(s.id)}">${esc(s.name)}</option>
+`).join("");
+
+if(previousFilter==="all"||shops.some(s=>String(s.id)===String(previousFilter))){
+$("recordShopFilter").value=previousFilter;
+}else{
+$("recordShopFilter").value="all";
+}
+
+
+// Admin Serial Mode
 if($("serialMode").value==="auto"){
 
-const selectedShop=shops.find(s=>s.id===$("shopSelect").value);
+const selectedShop=shops.find(s=>String(s.id)===String($("shopSelect").value));
 
 const shopRecords=selectedShop?
 records.filter(r=>String(r.shop_id)===String(selectedShop.id)):
@@ -1380,18 +1545,50 @@ shopRecords
 
 }
 
+renderRecords();
 
-// Serial Number অনুযায়ী Admin তালিকা সাজানো
-const sortedRecords=[...records].sort((a,b)=>
-compareSerial(a.serial_number,b.serial_number)
-);
+}
 
 
-$("records").innerHTML=sortedRecords.map(r=>`
+
+/* শুধু হিসাবের তালিকা আপডেট */
+
+function renderRecords(){
+
+const filter=$("recordShopFilter").value||"all";
+
+const visibleRecords=getSelectedRecords();
+
+const selectedShop=shops.find(s=>String(s.id)===String(filter));
+
+if(filter==="all"){
+
+$("recordFilterSummary").textContent=
+"সব দোকানের হিসাব দেখানো হচ্ছে · মোট দোকান: "+
+shops.length+
+"টি · মোট হিসাব: "+
+visibleRecords.length+
+"টি";
+
+}else{
+
+$("recordFilterSummary").textContent=
+"নির্বাচিত দোকান: "+
+(selectedShop?.name||"অজানা দোকান")+
+" · ঠিকানা: "+
+(selectedShop?.address||"—")+
+" · মোট হিসাব: "+
+visibleRecords.length+
+"টি";
+
+}
+
+
+$("records").innerHTML=visibleRecords.map(r=>`
 
 <tr>
 
-<td>${esc(shops.find(s=>s.id===r.shop_id)?.name||"")}</td>
+<td>${esc(shops.find(s=>String(s.id)===String(r.shop_id))?.name||"")}</td>
 
 <td>${esc(r.record_date)}</td>
 
@@ -1415,7 +1612,11 @@ ${r.image_path?`
 
 </tr>
 
-`).join("");
+`).join("")||`
+<tr>
+<td colspan="6">এই দোকানে এখনো কোনো হিসাব জমা হয়নি।</td>
+</tr>
+`;
 
 
 $("records").querySelectorAll("[data-image]").forEach(b=>{
@@ -1430,7 +1631,7 @@ b.onclick=async()=>{
 try{
 
 const r=records.find(x=>x.id===b.dataset.imgdl);
-const s=shops.find(x=>x.id===r.shop_id);
+const s=shops.find(x=>String(x.id)===String(r.shop_id));
 
 await downloadImage(
 r.id,
@@ -1492,7 +1693,7 @@ async function viewImage(id){
 try{
 
 const r=records.find(x=>x.id===id);
-const s=r&&shops.find(x=>x.id===r.shop_id);
+const s=r&&shops.find(x=>String(x.id)===String(r.shop_id));
 
 if(!s){
 throw new Error("দোকান খুঁজে পাওয়া যায়নি");
@@ -1561,6 +1762,50 @@ alert(e.message);
 }
 
 
+
+/* CSV EXPORT */
+
+function exportCsv(recordList,filename){
+
+if(!recordList.length){
+alert("ডাউনলোড করার মতো কোনো হিসাব নেই।");
+return;
+}
+
+const rows=[
+["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],
+...recordList.map(r=>[
+shops.find(s=>String(s.id)===String(r.shop_id))?.name||"",
+r.record_date,
+r.serial_number,
+r.corrispettivi,
+r.notes||""
+])
+];
+
+const csv=rows.map(r=>
+r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")
+).join("\r\n");
+
+const blob=new Blob(["\ufeff"+csv],{
+type:"text/csv;charset=utf-8"
+});
+
+const url=URL.createObjectURL(blob);
+
+const a=document.createElement("a");
+
+a.href=url;
+a.download=filename;
+a.click();
+
+URL.revokeObjectURL(url);
+
+}
+
+
+
+/* ADMIN INIT */
 
 function initAdmin(){
 
@@ -1670,10 +1915,10 @@ $("shopSubmit").disabled=false;
 
 
 
-// Admin Serial Mode পরিবর্তন
+// Admin Serial Mode
 $("serialMode").addEventListener("change",()=>{
 
-const shop=shops.find(s=>s.id===$("shopSelect").value);
+const shop=shops.find(s=>String(s.id)===String($("shopSelect").value));
 
 const shopRecords=shop?
 records.filter(r=>String(r.shop_id)===String(shop.id)):
@@ -1694,7 +1939,7 @@ $("shopSelect").addEventListener("change",()=>{
 
 if($("serialMode").value==="auto"){
 
-const shop=shops.find(s=>s.id===$("shopSelect").value);
+const shop=shops.find(s=>String(s.id)===String($("shopSelect").value));
 
 const shopRecords=shop?
 records.filter(r=>String(r.shop_id)===String(shop.id)):
@@ -1736,7 +1981,7 @@ $("recordForm").onsubmit=async e=>{
 
 e.preventDefault();
 
-const shop=shops.find(s=>s.id===$("shopSelect").value);
+const shop=shops.find(s=>String(s.id)===String($("shopSelect").value));
 const file=$("adminPhoto").files[0];
 
 if(!shop||!file){
@@ -1762,7 +2007,6 @@ let serialNumber="";
 
 if($("serialMode").value==="auto"){
 
-// নির্দিষ্ট দোকানের সর্বশেষ Serial থেকে পরবর্তী নম্বর
 serialNumber=await getAdminNextSerial(shop.id);
 
 $("serial").value=serialNumber;
@@ -1816,43 +2060,78 @@ $("recordSubmit").disabled=false;
 
 
 
-// CSV Export — Serial Number অনুযায়ী
-$("csv").onclick=()=>{
+// Filter পরিবর্তন
+$("recordShopFilter").addEventListener("change",()=>{
 
-const sortedRecords=[...records].sort((a,b)=>
-compareSerial(a.serial_number,b.serial_number)
+renderRecords();
+
+// দোকানের তালিকার selected design আপডেট
+$("shops").querySelectorAll(".shop").forEach((el,index)=>{
+
+const shop=shops[index];
+
+el.classList.toggle(
+"selected",
+String($("recordShopFilter").value)===String(shop?.id)
 );
 
-const rows=[
-["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],
-...sortedRecords.map(r=>[
-shops.find(s=>s.id===r.shop_id)?.name||"",
-r.record_date,
-r.serial_number,
-r.corrispettivi,
-r.notes||""
-])
-];
+});
 
-const csv=rows.map(r=>
-r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")
-).join("\r\n");
+});
 
-const a=document.createElement("a");
 
-a.href=URL.createObjectURL(
-new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"})
-);
+// সব দোকানের হিসাব
+$("showAllShops").onclick=()=>{
 
-a.download="corrispettivi.csv";
-a.click();
+$("recordShopFilter").value="all";
 
-URL.revokeObjectURL(a.href);
+renderRecords();
+
+$("recordsSection").scrollIntoView({
+behavior:"smooth",
+block:"start"
+});
+
+$("shops").querySelectorAll(".shop").forEach(el=>{
+el.classList.remove("selected");
+});
 
 };
 
 
+// নির্বাচিত দোকান/ফিল্টারের PDF
+$("filteredRecordsPdf").onclick=async()=>{
 
+const b=$("filteredRecordsPdf");
+
+b.disabled=true;
+
+try{
+
+const list=getSelectedRecords();
+
+const filter=$("recordShopFilter").value;
+
+const selectedShop=shops.find(s=>String(s.id)===String(filter));
+
+const selectedShops=filter==="all"?shops:(selectedShop?[selectedShop]:[]);
+
+await makeBulkPdf(list,selectedShops);
+
+}catch(e){
+
+alert(e.message);
+
+}finally{
+
+b.disabled=false;
+
+}
+
+};
+
+
+// সব দোকানের PDF
 $("allRecordsPdf").onclick=async()=>{
 
 const b=$("allRecordsPdf");
@@ -1872,6 +2151,43 @@ alert(e.message);
 b.disabled=false;
 
 }
+
+};
+
+
+// নির্বাচিত হিসাব CSV
+$("csv").onclick=()=>{
+
+const list=getSelectedRecords();
+
+const filter=$("recordShopFilter").value;
+
+const selectedShop=shops.find(s=>String(s.id)===String(filter));
+
+const filename=filter==="all"
+?"corrispettivi-selezionati.csv"
+:"corrispettivi-"+(selectedShop?.name||"negozio").replace(/[^a-z0-9]/gi,"-")+".csv";
+
+exportCsv(list,filename);
+
+};
+
+
+// সব দোকানের CSV
+$("allCsv").onclick=()=>{
+
+const list=[...records].sort((a,b)=>{
+
+const nameA=shops.find(s=>String(s.id)===String(a.shop_id))?.name||"";
+const nameB=shops.find(s=>String(s.id)===String(b.shop_id))?.name||"";
+
+const c=nameA.localeCompare(nameB);
+
+return c||compareSerial(a.serial_number,b.serial_number);
+
+});
+
+exportCsv(list,"corrispettivi-tutti-negozi.csv");
 
 };
 
