@@ -244,6 +244,7 @@ el.className=ok?"ok":"err";
 
 
 function parseItalianAmount(s){
+
 let v=String(s).replace(/[€\s]/g,"");
 
 if(v.includes(",")&&v.includes(".")){
@@ -254,6 +255,7 @@ v=v.replace(",",".");
 
 const n=Number(v);
 return Number.isFinite(n)?n.toFixed(2):"";
+
 }
 
 
@@ -271,12 +273,14 @@ let date="";
 const dm=text.match(/\b([0-3]?\d)[\/.\-]([01]?\d)[\/.\-](20\d{2})\b/);
 
 if(dm){
+
 const d=+dm[1],m=+dm[2],y=+dm[3];
 const dt=new Date(Date.UTC(y,m-1,d));
 
 if(dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d){
 date=`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
 }
+
 }
 
 let amount="";
@@ -295,13 +299,19 @@ cumStart>=0?cumStart:Math.min(lines.length,dailyStart>=0?dailyStart+12:12)
 const ci=scope.findIndex(x=>/CORRISPETTIVI/.test(x));
 
 if(ci>=0){
+
 for(let i=ci;i<=Math.min(ci+2,scope.length-1)&&!amount;i++){
+
 const tail=scope[i].replace(/.*?CORRISPETTIVI/,"");
+
 const m=(tail||(i>ci?scope[i]:"")).match(
 /(?:€\s*)?(\d{1,3}(?:[.\s]\d{3})*[,.]\d{2}|\d+[,.]\d{2})/
 );
+
 if(m)amount=parseItalianAmount(m[1]);
+
 }
+
 }
 
 let serial="";
@@ -314,14 +324,18 @@ const patterns=[
 ];
 
 for(const re of patterns){
+
 const m=text.match(re);
+
 if(m){
 serial=m[1].replace(/[.,;:]$/,"");
 break;
 }
+
 }
 
 return {date,amount,serial};
+
 }
 
 
@@ -361,11 +375,16 @@ p.amount?"CORRISPETTIVI পাওয়া গেছে":"পরিমাণ হ
 ].join(" · ")+"।";
 
 }catch(e){
+
 status.textContent="OCR পড়তে পারেনি। ছবি রাখা হয়েছে—তথ্য হাতে লিখুন।";
 status.className="err";
+
 }finally{
+
 ocrBusy=false;
+
 }
+
 }
 
 
@@ -396,6 +415,7 @@ throw new Error(data.error||data.message||`অনুরোধ ব্যর্থ
 }
 
 return data;
+
 }
 
 
@@ -408,6 +428,7 @@ Object.entries(payload).forEach(([k,v])=>fd.append(k,String(v)));
 fd.set("shop_token",shopToken);
 
 return invokeFunction(fd,{mode:"staff"});
+
 }
 
 
@@ -422,6 +443,7 @@ fd.append("corrispettivi",$("staffAmount").value);
 fd.append("file",file);
 
 return invokeFunction(fd,{mode:"staff"});
+
 }
 
 
@@ -440,6 +462,7 @@ throw new Error("ছবির লিংক পাওয়া যায়নি
 }
 
 return d.signed_url;
+
 }
 
 
@@ -463,18 +486,35 @@ a.click();
 a.remove();
 
 setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+
 }
 
 
+
 /*
-PDF:
-প্রতি মাসে একটি Landscape পৃষ্ঠা।
-প্রতি পৃষ্ঠায় ১-৩১ তারিখ।
-PDF-এ শুধু তারিখ ও CORRISPETTIVI-এর টাকা।
-Serial, ছবি, দোকানের ঠিকানা, নোট থাকবে না।
+==================================================
+MONTHLY PDF REGISTER
+প্রতিটি দোকান ও প্রতিটি মাসের জন্য আলাদা পৃষ্ঠা।
+
+PDF-এ থাকবে:
+- দোকানের নাম
+- দোকানের ঠিকানা
+- P.IVA
+- মাস ও বছর
+- প্রতিদিনের তারিখ
+- দৈনিক CORRISPETTIVI
+- মাসিক মোট
+
+PDF-এ থাকবে না:
+- Serial Number
+- রসিদের ছবি
+- Notes
+- TOT. CUMULATIVI
+==================================================
 */
 
-async function makeBulkPdf(recordList){
+
+async function makeBulkPdf(recordList,shopList=[]){
 
 if(!window.jspdf?.jsPDF){
 throw new Error("PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
@@ -492,7 +532,16 @@ unit:"mm",
 format:"a4"
 });
 
-const grouped={};
+const groups={};
+
+const shopMap=new Map();
+
+shopList.forEach(s=>{
+if(s?.id){
+shopMap.set(String(s.id),s);
+}
+});
+
 
 recordList.forEach(r=>{
 
@@ -502,35 +551,115 @@ const monthKey=String(r.record_date).slice(0,7);
 
 if(!/^\d{4}-\d{2}$/.test(monthKey))return;
 
-if(!grouped[monthKey]){
-grouped[monthKey]={};
+let shop;
+
+if(shopList.length===1){
+
+shop=shopList[0];
+
+}else{
+
+shop=shopMap.get(String(r.shop_id));
+
+}
+
+if(!shop){
+
+shop={
+id:r.shop_id||"unknown",
+name:"Negozio",
+address:"",
+vat_number:""
+};
+
+}
+
+const shopKey=shopList.length===1
+?"single-shop"
+:String(r.shop_id||"unknown");
+
+const groupKey=shopKey+"_"+monthKey;
+
+if(!groups[groupKey]){
+
+groups[groupKey]={
+shop,
+monthKey,
+days:{}
+};
+
 }
 
 const day=Number(String(r.record_date).slice(8,10));
 
-if(!grouped[monthKey][day]){
-grouped[monthKey][day]=0;
+if(!Number.isInteger(day)||day<1||day>31)return;
+
+if(!groups[groupKey].days[day]){
+groups[groupKey].days[day]=0;
 }
 
-grouped[monthKey][day]+=Number(r.corrispettivi)||0;
+groups[groupKey].days[day]+=Number(r.corrispettivi)||0;
 
 });
 
 
-const months=Object.keys(grouped).sort();
+const pages=Object.values(groups).sort((a,b)=>{
 
-if(!months.length){
+const nameA=String(a.shop.name||"");
+const nameB=String(b.shop.name||"");
+
+const nameCompare=nameA.localeCompare(nameB);
+
+if(nameCompare!==0)return nameCompare;
+
+return a.monthKey.localeCompare(b.monthKey);
+
+});
+
+
+if(!pages.length){
 throw new Error("সঠিক তারিখসহ কোনো হিসাব পাওয়া যায়নি।");
 }
 
 
-months.forEach((monthKey,index)=>{
+const pageWidth=297;
+const pageHeight=210;
+
+
+function addText(text,x,y,size=10,bold=false){
+
+doc.setFont("helvetica",bold?"bold":"normal");
+doc.setFontSize(size);
+
+doc.text(String(text||""),x,y);
+
+}
+
+
+function addCentered(text,y,size=12,bold=false){
+
+doc.setFont("helvetica",bold?"bold":"normal");
+doc.setFontSize(size);
+
+doc.text(
+String(text||""),
+pageWidth/2,
+y,
+{align:"center"}
+);
+
+}
+
+
+pages.forEach((page,index)=>{
 
 if(index>0){
 doc.addPage("a4","landscape");
 }
 
-const [year,month]=monthKey.split("-").map(Number);
+const shop=page.shop||{};
+
+const [year,month]=page.monthKey.split("-").map(Number);
 
 const monthName=new Intl.DateTimeFormat("it-IT",{
 month:"long"
@@ -538,24 +667,74 @@ month:"long"
 
 const daysInMonth=new Date(year,month,0).getDate();
 
-const pageWidth=297;
 
-let y=15;
+// ======================================
+// দোকানের তথ্য ও শিরোনাম
+// ======================================
 
+let y=12;
 
-// শিরোনাম
+addCentered("REGISTRO DEI CORRISPETTIVI",y,16,true);
+
+y+=9;
+
 doc.setFont("helvetica","bold");
-doc.setFontSize(17);
+doc.setFontSize(12);
+
+const shopName=String(shop.name||"");
+
+const nameLines=doc.splitTextToSize(
+shopName||"NEGOZIO",
+250
+);
+
+doc.text(nameLines,pageWidth/2,y,{align:"center"});
+
+y+=Math.max(6,nameLines.length*5);
+
+
+doc.setFont("helvetica","normal");
+doc.setFontSize(9);
+
+const address=String(shop.address||"");
+
+if(address){
+
+const addressLines=doc.splitTextToSize(address,250);
+
+doc.text(addressLines,pageWidth/2,y,{align:"center"});
+
+y+=Math.max(5,addressLines.length*4);
+
+}
+
+
+const vat=String(shop.vat_number||"");
+
+if(vat){
+
+doc.setFont("helvetica","bold");
+doc.setFontSize(9);
 
 doc.text(
-"REGISTRO DEI CORRISPETTIVI",
+"P. IVA: "+vat,
 pageWidth/2,
 y,
 {align:"center"}
 );
 
-y+=9;
+y+=6;
 
+}
+
+
+// ======================================
+// মাস ও বছর
+// ======================================
+
+y+=2;
+
+doc.setFont("helvetica","bold");
 doc.setFontSize(13);
 
 doc.text(
@@ -565,76 +744,135 @@ y,
 {align:"center"}
 );
 
-y+=10;
+y+=9;
 
 
+// ======================================
 // টেবিলের হেডার
-doc.setFontSize(10);
-doc.setFont("helvetica","bold");
+// ======================================
+
+const left=14;
+const right=283;
+const tableWidth=right-left;
 
 doc.setFillColor(235,240,236);
-doc.rect(14,y-5,269,8,"F");
 
-doc.text("GIORNO",25,y);
+doc.rect(
+left,
+y-5,
+tableWidth,
+8,
+"F"
+);
+
+doc.setFont("helvetica","bold");
+doc.setFontSize(9);
+
+doc.text("DATA",25,y);
 doc.text("CORRISPETTIVI (€)",100,y);
 
-doc.line(14,y+3,283,y+3);
+doc.setDrawColor(120,135,125);
+
+doc.line(
+left,
+y+3,
+right,
+y+3
+);
 
 y+=8;
 
 
-// ১ থেকে মাসের শেষ দিন পর্যন্ত
+// ======================================
+// প্রতিদিনের হিসাব
+// ======================================
+
 doc.setFont("helvetica","normal");
-doc.setFontSize(10);
+doc.setFontSize(9);
 
 let monthlyTotal=0;
 
+const rowHeight=4.05;
+
 for(let day=1;day<=daysInMonth;day++){
 
-const amount=Number(grouped[monthKey][day]||0);
+const amount=Number(page.days[day]||0);
 
 monthlyTotal+=amount;
 
-const dayText=String(day).padStart(2,"0");
+const dateText=
+String(day).padStart(2,"0")+
+"/"+
+String(month).padStart(2,"0")+
+"/"+
+year;
 
-doc.text(dayText,25,y);
+doc.text(dateText,25,y);
 
 if(amount!==0){
-doc.text(money(amount),100,y);
+
+doc.text(
+money(amount),
+100,
+y
+);
+
 }
 
-doc.setDrawColor(190,198,192);
-doc.line(14,y+3,283,y+3);
+doc.setDrawColor(205,211,206);
 
-y+=6.2;
+doc.line(
+left,
+y+2,
+right,
+y+2
+);
+
+y+=rowHeight;
 
 }
 
 
-// মাসের মোট
+// ======================================
+// মাসিক মোট
+// ======================================
+
 y+=3;
 
+doc.setDrawColor(60,75,65);
+doc.setLineWidth(0.5);
+
+doc.line(left,y,right,y);
+
+y+=7;
+
 doc.setFont("helvetica","bold");
-doc.setFontSize(12);
-
-doc.line(14,y,283,y);
-
-y+=8;
+doc.setFontSize(11);
 
 doc.text("TOTALE MENSILE",25,y);
-doc.text(money(monthlyTotal),100,y);
+
+doc.text(
+money(monthlyTotal),
+100,
+y
+);
 
 
-// পৃষ্ঠার নিচে
+// ======================================
+// পৃষ্ঠার নিচের লেখা
+// ======================================
+
 doc.setFont("helvetica","normal");
 doc.setFontSize(8);
 
 doc.text(
 "Registro dei Corrispettivi IVA",
 pageWidth/2,
-202,
+204,
 {align:"center"}
 );
+
+doc.setLineWidth(0.2);
 
 });
 
@@ -694,6 +932,7 @@ address:"",
 vat_number:""
 };
 
+
 $("staffSummary").textContent=
 "মোট হিসাব: "+list.length+"টি"+
 (list.length?" · সর্বশেষ তারিখ: "+(list.map(x=>x.record_date).sort().reverse()[0]||"—"):"");
@@ -732,13 +971,17 @@ $("staffHistoryList").querySelectorAll("[data-view]").forEach(b=>{
 b.onclick=async()=>{
 
 try{
+
 window.open(
 await getImageUrl(b.dataset.view,shopToken,"staff"),
 "_blank",
 "noopener"
 );
+
 }catch(e){
+
 alert(e.message);
+
 }
 
 };
@@ -751,9 +994,13 @@ $("staffHistoryList").querySelectorAll("[data-imgdl]").forEach(b=>{
 b.onclick=async()=>{
 
 try{
+
 await downloadImage(b.dataset.imgdl,shopToken,"staff");
+
 }catch(e){
+
 alert(e.message);
+
 }
 
 };
@@ -770,12 +1017,15 @@ const r=list.find(x=>x.id===b.dataset.edit);
 if(!r)return;
 
 const nd=prompt("তারিখ (YYYY-MM-DD)",r.record_date);
+
 if(nd===null)return;
 
 const ns=prompt("Serial Number",r.serial_number);
+
 if(ns===null)return;
 
 const na=prompt("CORRISPETTIVI (€)",r.corrispettivi);
+
 if(na===null)return;
 
 if(
@@ -784,8 +1034,10 @@ if(
 !Number.isFinite(Number(na))||
 Number(na)<0
 ){
+
 alert("তথ্য সঠিকভাবে দিন।");
 return;
+
 }
 
 try{
@@ -803,7 +1055,9 @@ alert("হিসাব আপডেট হয়েছে।");
 await loadHistory();
 
 }catch(e){
+
 alert(e.message);
+
 }
 
 };
@@ -819,6 +1073,7 @@ $("staffHistoryList").className="err";
 }
 
 }
+
 
 
 $("staffForm").onsubmit=async e=>{
@@ -874,6 +1129,7 @@ $("staffSubmit").disabled=false;
 };
 
 
+
 $("staffAllPdf").onclick=async()=>{
 
 const b=$("staffAllPdf");
@@ -882,7 +1138,10 @@ b.disabled=true;
 
 try{
 
-await makeBulkPdf(window.staffPdfRecords||[]);
+await makeBulkPdf(
+window.staffPdfRecords||[],
+[staffShop]
+);
 
 }catch(e){
 
@@ -1061,7 +1320,9 @@ await currentSession()
 );
 
 }catch(e){
+
 alert(e.message);
+
 }
 
 };
@@ -1140,13 +1401,17 @@ if(!confirm("দোকানটি এবং সংশ্লিষ্ট রে�
 const {error}=await db.from("shops").delete().eq("id",id);
 
 if(error){
+
 alert(error.message);
+
 }else{
+
 try{
 await refresh();
 }catch(e){
 alert(e.message);
 }
+
 }
 
 }
@@ -1160,13 +1425,17 @@ if(!confirm("রেকর্ড মুছবেন?"))return;
 const {error}=await db.from("records").delete().eq("id",id);
 
 if(error){
+
 alert(error.message);
+
 }else{
+
 try{
 await refresh();
 }catch(e){
 alert(e.message);
 }
+
 }
 
 }
@@ -1406,7 +1675,7 @@ b.disabled=true;
 
 try{
 
-await makeBulkPdf(records);
+await makeBulkPdf(records,shops);
 
 }catch(e){
 
