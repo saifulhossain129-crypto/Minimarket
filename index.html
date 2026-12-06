@@ -64,17 +64,9 @@ Gestione negozi e registrazione corrispettivi
 <p class="muted">QR কোড স্ক্যান করার পর দোকানের ৩ সংখ্যার PIN দিন।</p>
 <form id="staffPinForm">
 <label for="staffPin">৩ সংখ্যার PIN</label>
-<input
- id="staffPin"
- class="pin-input"
- type="password"
- inputmode="numeric"
- autocomplete="one-time-code"
- maxlength="3"
- pattern="[0-9]{3}"
- placeholder="•••"
- required
->
+<input id="staffPin" class="pin-input" type="password"
+inputmode="numeric" autocomplete="one-time-code" maxlength="3"
+pattern="[0-9]{3}" placeholder="•••" required>
 <button id="staffPinButton" type="submit">প্রবেশ করুন</button>
 </form>
 <p id="staffPinMsg" aria-live="polite"></p>
@@ -151,15 +143,8 @@ P.IVA
 <input id="code">
 
 <label>দোকানের ৩ সংখ্যার PIN</label>
-<input
- id="shopPin"
- type="password"
- inputmode="numeric"
- maxlength="3"
- pattern="[0-9]{3}"
- placeholder="যেমন: 012"
- required
->
+<input id="shopPin" type="password" inputmode="numeric"
+maxlength="3" pattern="[0-9]{3}" placeholder="যেমন: 012" required>
 <p class="muted">PIN অবশ্যই ৩ সংখ্যার হবে। 012-এর মতো PIN-ও ব্যবহার করা যাবে।</p>
 
 <button id="shopSubmit">দোকান সংরক্ষণ</button>
@@ -257,7 +242,13 @@ P.IVA
 
 const SUPABASE_URL="https://dwaxjfbucyjnjwlszsvq.supabase.co";
 const KEY="sb_publishable_5oZ4udC92gcHHpqFWrKxnQ_VB65OLXr";
-const ADMIN="saifulhossain129@gmail.com";
+
+// দুইজন Admin-এর অনুমোদিত ইমেইল
+const ADMINS=[
+  "saifulhossain129@gmail.com",
+  "zahid030880@gmail.com"
+];
+
 const FUNCTION_URL=SUPABASE_URL+"/functions/v1/staff-upload";
 const db=window.supabase.createClient(SUPABASE_URL,KEY);
 
@@ -274,6 +265,10 @@ const adminShopId=params.get("adminShop");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
 const setMessage=(el,msg,ok=false)=>{el.textContent=msg;el.className=ok?"ok":"err";};
+
+function isAdminEmail(email){
+return ADMINS.includes(String(email||"").toLowerCase());
+}
 
 function compareSerial(a,b){
 return String(a??"").localeCompare(String(b??""),"en",{numeric:true,sensitivity:"base"});
@@ -340,8 +335,12 @@ return session;
 async function adminRequest(payload,file=null){
 const {data:{session},error}=await db.auth.getSession();
 
-if(error||!session) {
+if(error||!session){
 throw new Error("Admin session শেষ হয়েছে। আবার Login করুন।");
+}
+
+if(!isAdminEmail(session.user?.email)){
+throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");
 }
 
 const fd=new FormData();
@@ -544,7 +543,7 @@ fd.append("pin",pin);
 
 const data=await invokeFunction(fd,{mode:"staff"});
 
-if(!data.staff_session) {
+if(!data.staff_session){
 throw new Error("Staff session তৈরি হয়নি।");
 }
 
@@ -1066,7 +1065,7 @@ password:$("password").value
 
 if(error)throw error;
 
-if(data.user.email?.toLowerCase()!==ADMIN){
+if(!isAdminEmail(data.user.email)){
 await db.auth.signOut();
 throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");
 }
@@ -1081,8 +1080,15 @@ $("loginButton").disabled=false;
 };
 
 $("reset").onclick=async()=>{
+const email=$("email").value.trim();
+
+if(!isAdminEmail(email)){
+$("loginMsg").textContent="শুধুমাত্র অনুমোদিত Admin ইমেইলের জন্য Reset Link পাঠানো যাবে।";
+return;
+}
+
 const {error}=await db.auth.resetPasswordForEmail(
-$("email").value.trim(),
+email,
 {redirectTo:location.origin+location.pathname}
 );
 
@@ -1125,7 +1131,6 @@ if(error)throw error;
 
 newShopId=newShop.id;
 
-// Server-side PIN hash set
 await adminRequest({
 action:"set_pin",
 shop_id:newShopId,
@@ -1226,20 +1231,22 @@ startAdmin();
 }
 
 async function showAdmin(email){
+if(!isAdminEmail(email)){
+await db.auth.signOut();
+throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");
+}
+
 $("login").classList.add("hidden");
 $("who").textContent="Admin: "+email;
 
 if(adminShopId){
 $("app").classList.add("hidden");
 $("adminShopPage").classList.remove("hidden");
-
 $("adminShopWho").textContent="Admin: "+email;
-
 await loadAdminShopPage(adminShopId);
 }else{
 $("adminShopPage").classList.add("hidden");
 $("app").classList.remove("hidden");
-
 await refresh();
 }
 }
@@ -1250,7 +1257,7 @@ const {data:{session},error}=await db.auth.getSession();
 
 if(error)throw error;
 
-if(session?.user?.email?.toLowerCase()===ADMIN){
+if(session?.user?.email && isAdminEmail(session.user.email)){
 await showAdmin(session.user.email);
 }
 }catch(e){
