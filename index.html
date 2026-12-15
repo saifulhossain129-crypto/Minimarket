@@ -12,6 +12,12 @@ input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:bo
 .hidden{display:none}.muted{color:var(--muted);font-size:13px}.shop,.historyItem{padding:16px;border:1px solid var(--line);border-radius:15px;margin:11px 0;background:#fcfefc}.shop b{font-size:16px;color:var(--green-dark)}.shop img{display:block;border:1px solid var(--line);border-radius:12px;padding:5px;background:#fff;margin:12px 0}.ok{color:#08733f;background:#eaf8ef;border:1px solid #ccebd7;padding:10px 12px;border-radius:10px}.err{color:#a32222;background:#fff0ef;border:1px solid #f2d1ce;padding:10px 12px;border-radius:10px}img.receipt{max-width:180px;max-height:230px;object-fit:contain;border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:4px;background:#fff}
 .historyItem{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.historyActions{display:flex;gap:5px;flex-wrap:wrap}table{width:100%;border-collapse:separate;border-spacing:0;min-width:650px}td,th{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:14px}th{background:#f0f8f3;color:var(--green-dark);font-weight:700}tr:last-child td{border-bottom:0}#records tr:hover td{background:#fbfefc}
 #who{font-weight:650;color:var(--green-dark)}#logout{float:right}.card:after{content:"";display:block;clear:both}
+
+.image-pdf-box{margin:18px 0 14px;padding:17px;border:1px solid #cfe7d8;border-radius:16px;background:linear-gradient(145deg,#f3fbf6,#fff)}
+.image-pdf-box h4{margin:0 0 7px;color:var(--green-dark);font-size:17px}
+.image-pdf-box .delete-check{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid #f0d7b6;border-radius:12px;background:#fffaf2;margin:5px 0 12px;font-size:14px}
+.image-pdf-box .delete-check input{width:20px;min-width:20px;height:20px;margin:2px 0 0;accent-color:var(--green)}
+
 @media(max-width:640px){header{padding:22px 18px}main{margin:14px auto;padding:0 11px 34px}.card{padding:17px;border-radius:17px;margin:12px 0}.card h3{font-size:17px}.historyItem{align-items:flex-start}.historyActions{width:100%}.historyActions button{flex:1}button{padding:11px 13px}#logout{float:none;margin-left:10px}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -56,8 +62,22 @@ input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:bo
 <p id="shopRecordsInfo" class="muted"></p>
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
 <button type="button" id="shopRecordsBack" class="alt">← দোকানের তালিকায় ফিরুন</button>
-<button type="button" id="shopRecordsPdf">এই দোকানের PDF ডাউনলোড</button>
-<button type="button" id="shopRecordsCsv" class="alt">এই দোকানের CSV ডাউনলোড</button>
+<button type="button" id="shopRecordsPdf">📄 হিসাবের PDF</button>
+<button type="button" id="shopRecordsCsv" class="alt">📊 CSV হিসাব</button>
+</div>
+<div class="image-pdf-box">
+<h4>🖼️ শুধু ছবির আলাদা PDF</h4>
+<p class="muted">এই PDF-তে শুধু এই দোকানের নির্বাচিত মাসের আপলোড করা ছবি থাকবে। হিসাবের PDF অপরিবর্তিত থাকবে।</p>
+<label for="shopImagePdfMonth">মাস নির্বাচন করুন</label>
+<input id="shopImagePdfMonth" type="month">
+<label for="shopImagePdfLayout">ছবি সাজানোর ধরন</label>
+<select id="shopImagePdfLayout">
+<option value="single">সব ছবি ছোট করে এক পৃষ্ঠায়</option>
+<option value="pages">প্রতিটি তারিখের ছবি আলাদা পৃষ্ঠায়</option>
+</select>
+<label class="delete-check"><input id="shopImagePdfDelete" type="checkbox"> PDF তৈরি হওয়ার পর এই দোকানের নির্বাচিত মাসের ছবিগুলো Storage থেকে মুছে দিন</label>
+<button type="button" id="shopImagePdfButton">🖼️ ছবির PDF তৈরি করুন</button>
+<p id="shopImagePdfMsg" class="muted" aria-live="polite"></p>
 </div>
 <div style="overflow:auto"><table><thead><tr><th>তারিখ</th><th>Serial</th><th>Corrispettivi</th><th>ফাইল</th><th>কাজ</th></tr></thead><tbody id="shopRecords"></tbody></table></div>
 <p id="shopRecordsEmpty" class="muted hidden">এই দোকানে এখনো কোনো হিসাব জমা হয়নি।</p>
@@ -243,6 +263,92 @@ async function copyLink(token){const url=location.origin+location.pathname+"?sho
 async function viewImage(id){try{const r=records.find(x=>x.id===id),s=r&&shops.find(x=>x.id===r.shop_id);if(!s)throw new Error("দোকান খুঁজে পাওয়া যায়নি");window.open(await getImageUrl(id,s.access_token,"admin",await currentSession()),"_blank","noopener");}catch(e){alert("ছবি খোলা যায়নি: "+e.message);}}
 async function delShop(id){if(!confirm("দোকানটি এবং সংশ্লিষ্ট রেকর্ড মুছবেন?"))return;const {error}=await db.from("shops").delete().eq("id",id);if(error)alert(error.message);else try{await refresh();}catch(e){alert(e.message);}}
 async function delRecord(id){if(!confirm("রেকর্ড মুছবেন?"))return;const {error}=await db.from("records").delete().eq("id",id);if(error)alert(error.message);else try{await refresh();}catch(e){alert(e.message);}}
+function fileBlobToJpeg(blob){
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(blob),img=new Image();
+  img.onload=()=>{try{const sourceW=img.naturalWidth||img.width,sourceH=img.naturalHeight||img.height,scale=Math.min(1,1400/sourceW,1800/sourceH);const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(sourceW*scale));canvas.height=Math.max(1,Math.round(sourceH*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);URL.revokeObjectURL(url);resolve({data:canvas.toDataURL("image/jpeg",0.82),width:canvas.width,height:canvas.height});}catch(e){URL.revokeObjectURL(url);reject(e);}};
+  img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("একটি ছবি পড়া যায়নি।"));};img.src=url;
+ });
+}
+async function makeShopImagesPdf(shop,month,layout,session){
+ if(!window.jspdf?.jsPDF)throw new Error("PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
+ if(!/^\d{4}-\d{2}$/.test(month))throw new Error("সঠিক মাস নির্বাচন করুন।");
+ // Strictly scope the PDF to the currently opened shop and selected month.
+ const list=records.filter(r=>r.shop_id===shop.id&&String(r.record_date||"").slice(0,7)===month&&r.image_path)
+  .sort((a,b)=>String(a.record_date).localeCompare(String(b.record_date))||String(a.created_at||"").localeCompare(String(b.created_at||"")));
+ if(!list.length)throw new Error("এই দোকানের নির্বাচিত মাসে কোনো ছবি পাওয়া যায়নি।");
+ const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+ const pageW=doc.internal.pageSize.getWidth(),pageH=doc.internal.pageSize.getHeight(),margin=9;
+ const images=[];
+ for(let i=0;i<list.length;i++){
+  const r=list[i];
+  const url=await getImageUrl(r.id,shop.access_token,"admin",session);
+  const response=await fetch(url);if(!response.ok)throw new Error("তারিখ "+r.record_date+"-এর ছবি আনা যায়নি। PDF তৈরি বন্ধ করা হয়েছে; কোনো ছবি মুছবে না।");
+  const converted=await fileBlobToJpeg(await response.blob());
+  images.push({record:r,...converted});
+ }
+ const monthLabel=month;
+ if(layout==="single"){
+  // One A4 page for the whole selected month; thumbnails preserve each image's aspect ratio.
+  doc.setFontSize(15);doc.text("RECEIPT IMAGES",margin,12);
+  doc.setFontSize(9);doc.text("Negozio: "+String(shop.name||""),margin,18);
+  doc.text("Mese: "+monthLabel+"   |   Immagini: "+images.length,margin,23);
+  const top=29,bottom=margin,usableW=pageW-2*margin,usableH=pageH-top-bottom;
+  const cols=Math.max(1,Math.ceil(Math.sqrt(images.length*usableW/usableH)));
+  const rows=Math.ceil(images.length/cols),cellW=usableW/cols,cellH=usableH/rows;
+  images.forEach((item,index)=>{
+   const col=index%cols,row=Math.floor(index/cols),x=margin+col*cellW,y=top+row*cellH;
+   doc.setFontSize(Math.max(5,Math.min(8,cellW/7)));
+   doc.text(String(item.record.record_date||""),x+1,y+4);
+   const pad=1.5,labelH=5,maxW=cellW-2*pad,maxH=cellH-labelH-pad;
+   const scale=Math.min(maxW/item.width,maxH/item.height);
+   const w=item.width*scale,h=item.height*scale;
+   doc.addImage(item.data,"JPEG",x+(cellW-w)/2,y+labelH+(maxH-h)/2,w,h,"img-"+item.record.id,"FAST");
+  });
+ }else{
+  images.forEach((item,index)=>{
+   if(index)doc.addPage();
+   doc.setFontSize(15);doc.text("RECEIPT IMAGE",margin,14);
+   doc.setFontSize(10);doc.text("Negozio: "+String(shop.name||""),margin,22);
+   doc.text("Data: "+String(item.record.record_date||""),margin,29);
+   doc.text("Immagine "+(index+1)+" / "+images.length,margin,36);
+   const maxW=pageW-2*margin,maxH=pageH-49-12,scale=Math.min(maxW/item.width,maxH/item.height);
+   const w=item.width*scale,h=item.height*scale;
+   doc.addImage(item.data,"JPEG",(pageW-w)/2,43+(maxH-h)/2,w,h,"img-"+item.record.id,"FAST");
+  });
+ }
+ const safeName=String(shop.name||"negozio").replace(/[^a-z0-9_-]/gi,"_");
+ doc.save("foto-"+safeName+"-"+month+".pdf");
+ return images.map(x=>x.record.id);
+}
+async function createShopImagesPdf(){
+ const button=$("shopImagePdfButton"),msg=$("shopImagePdfMsg"),shop=shops.find(x=>x.id===activeShopId);
+ if(!shop)return;
+ const month=$("shopImagePdfMonth").value,layout=$("shopImagePdfLayout").value,deleteAfter=$("shopImagePdfDelete").checked;
+ button.disabled=true;msg.className="muted";msg.textContent="নির্বাচিত দোকানের ছবিগুলো PDF-তে সাজানো হচ্ছে…";
+ try{
+  const session=await currentSession();if(!session)throw new Error("Admin session শেষ হয়েছে। আবার Login করুন।");
+  const ids=await makeShopImagesPdf(shop,month,layout,session);
+  msg.className="ok";msg.textContent="ছবির PDF তৈরি হয়েছে। মোট "+ids.length+"টি ছবি অন্তর্ভুক্ত হয়েছে।";
+  if(deleteAfter){
+   const sure=confirm("PDF ডাউনলোড শুরু হয়েছে। PDF ফাইলটি আপনার ফোন/কম্পিউটারে সংরক্ষিত হয়েছে কি না নিশ্চিত করুন। এরপর শুধু "+shop.name+" দোকানের "+month+" মাসের ছবিগুলো Storage থেকে মুছে ফেলা হবে। হিসাব ও রেকর্ড থাকবে। এগোবেন?");
+   if(sure){
+    msg.className="muted";msg.textContent="শুধু নির্বাচিত দোকান ও মাসের ছবিগুলো Storage থেকে মুছছে…";
+    // The Edge Function performs an admin-authorized, shop+month scoped storage deletion
+    // and clears image_path only; it must not delete record rows.
+    const result=await adminRequest({action:"delete_month_images",shop_token:shop.access_token,month});
+    const removed=Number(result.deleted_count??result.removed_count??result.count??ids.length);
+    records=records.map(r=>r.shop_id===shop.id&&String(r.record_date||"").slice(0,7)===month&&r.image_path?{...r,image_path:null}:r);
+    renderShopRecords();
+    msg.className="ok";msg.textContent="সম্পন্ন। "+removed+"টি ছবির ফাইল মুছে ফেলা হয়েছে। হিসাব, তারিখ, সিরিয়াল ও টাকার তথ্য অক্ষত আছে।";
+   }else{
+    msg.className="ok";msg.textContent="PDF তৈরি হয়েছে। আপনার অনুরোধ অনুযায়ী Storage-এর কোনো ছবি মুছিনি।";
+   }
+  }
+ }catch(e){msg.className="err";msg.textContent=e.message;}
+ finally{button.disabled=false;}
+}
+
 function initAdmin(){
  $("loginForm").onsubmit=async e=>{e.preventDefault();$("loginButton").disabled=true;$("loginMsg").textContent="লগইন হচ্ছে…";try{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;if(data.user.email?.toLowerCase()!==ADMIN){await db.auth.signOut();throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");}await showAdmin(data.user.email);}catch(err){$("loginMsg").textContent=err.message;}finally{$("loginButton").disabled=false;}};
  $("reset").onclick=async()=>{const {error}=await db.auth.resetPasswordForEmail($("email").value.trim(),{redirectTo:location.origin+location.pathname});$("loginMsg").textContent=error?error.message:"ইমেইল থাকলে reset link পাঠানো হয়েছে।";};
@@ -251,6 +357,8 @@ function initAdmin(){
  $("adminPhoto").onchange=async e=>{const f=e.target.files[0];if(f){const preview=$("adminOcrMsg");await readReceipt(f,preview,{date:$("date"),serial:$("serial"),amount:$("amount")});}};
  $("recordForm").onsubmit=async e=>{e.preventDefault();const shop=shops.find(s=>s.id===$("shopSelect").value),file=$("adminPhoto").files[0];if(!shop||!file){setMessage($("recordMsg"),"দোকান ও রসিদের ছবি নির্বাচন করুন।");return;}if(!file.type.startsWith("image/")||file.size>10*1024*1024){setMessage($("recordMsg"),"ছবি সর্বোচ্চ ১০ MB হতে হবে।");return;}if(!$("serial").value.trim()){setMessage($("recordMsg"),"রসিদের আসল সিরিয়াল নম্বর লিখুন।");$("serial").focus();return;}
   $("recordSubmit").disabled=true;$("recordMsg").textContent="জমা হচ্ছে…";try{await adminRequest({shop_token:shop.access_token,record_date:$("date").value,serial_number:$("serial").value.trim(),corrispettivi:$("amount").value,cumulative_total:$("cumulative").value||"",notes:$("notes").value.trim()},file);e.target.reset();$("adminOcrMsg").textContent="";setMessage($("recordMsg"),"হিসাব ও ছবি সংরক্ষণ হয়েছে।",true);await refresh();}catch(err){setMessage($("recordMsg"),err.message);}finally{$("recordSubmit").disabled=false;}};
+ $("shopImagePdfMonth").value=new Date().toISOString().slice(0,7);
+ $("shopImagePdfButton").onclick=createShopImagesPdf;
  $("shopRecordsBack").onclick=()=>{$("shopRecordsPanel").classList.add("hidden");activeShopId=null;$("shops").scrollIntoView({behavior:"smooth",block:"start"});};
  $("shopRecordsPdf").onclick=async()=>{const b=$("shopRecordsPdf"),shop=shops.find(x=>x.id===activeShopId);if(!shop)return;b.disabled=true;try{const list=records.filter(r=>r.shop_id===activeShopId);await makeBulkPdf(list,[shop],"admin",null,await currentSession());}catch(e){alert(e.message);}finally{b.disabled=false;}};
  $("shopRecordsCsv").onclick=()=>{const shop=shops.find(x=>x.id===activeShopId);if(!shop)return;const list=records.filter(r=>r.shop_id===activeShopId);const rows=[["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],...list.map(r=>[shop.name,r.record_date,r.serial_number,r.corrispettivi,r.notes||""])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="corrispettivi-"+String(shop.name).replace(/[^a-z0-9_-]/gi,"_")+".csv";a.click();URL.revokeObjectURL(a.href);};
