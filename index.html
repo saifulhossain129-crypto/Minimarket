@@ -152,47 +152,71 @@ async function downloadImage(recordId,token,mode,session){
  const blob=await res.blob(),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`receipt-${recordId}.jpg`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 }
 async function makePdf(record,shop,token,mode,session){
+ // একক হিসাবের PDF-ও বইয়ের রেজিস্টার-স্টাইলে: শুধু তারিখ ও CORRISPETTIVI।
  if(!window.jspdf?.jsPDF)throw new Error("PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
- const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"});
- doc.setFontSize(18);doc.text("REGISTRO DEI CORRISPETTIVI",14,20);
- doc.setFontSize(11);doc.text("Negozio: "+String(shop.name||""),14,34);
- doc.text("Indirizzo: "+String(shop.address||""),14,42);
- doc.text("P.IVA: "+String(shop.vat_number||""),14,50);
- doc.setFontSize(11);doc.setFont(undefined,"bold");doc.text("DATA",14,67);doc.text("CORRISPETTIVI",120,67);
- doc.setFont(undefined,"normal");doc.line(14,70,196,70);
- doc.text(String(record.record_date||""),14,79);doc.text(money(record.corrispettivi),120,79);
- doc.save("corrispettivi-"+String(record.record_date||"registro")+".pdf");
+ const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+ drawRegisterPage(doc,[record],shop,record.record_date?.slice(0,7)||"");
+ doc.save("registro-corrispettivi-"+String(record.record_date||"registro")+".pdf");
 }
 
-// Accounting PDF: shop details plus DATA and CORRISPETTIVI only.
-// Receipt images, serial numbers, notes and cumulative totals are deliberately excluded.
+// বইয়ের Mod. 06 04 বিন্যাসের অনুপ্রেরণায় মাসভিত্তিক কাগুজে রেজিস্টার।
+// হিসাবের PDF-তে কেবল দোকানের পরিচয়, তারিখ ও দৈনিক CORRISPETTIVI থাকবে।
+function drawRegisterPage(doc,recordsForMonth,shop,monthKey){
+ const W=297, left=12, right=285, blue=[31,78,121], pale=[232,240,248];
+ const monthNames=["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
+ const [yy,mm]=String(monthKey||"").split("-").map(Number);
+ const monthLabel=yy&&mm?monthNames[mm-1]+" "+yy:"";
+ doc.setDrawColor(...blue);doc.setLineWidth(.35);
+ doc.setTextColor(25,45,65);doc.setFont("helvetica","bold");doc.setFontSize(15);
+ doc.text("REGISTRO DEI CORRISPETTIVI",left,15);
+ doc.setFontSize(8);doc.setFont("helvetica","normal");
+ doc.text("Mod. 06 04",right,15,{align:"right"});
+ // Shop identity panel, like the heading printed in the paper register.
+ doc.setFillColor(247,250,253);doc.rect(left,20,W-24,28,"FD");
+ doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text(String(shop.name||""),left+4,27);
+ doc.setFont("helvetica","normal");doc.setFontSize(8);
+ doc.text("Indirizzo: "+String(shop.address||""),left+4,33);
+ doc.text("P.IVA: "+String(shop.vat_number||""),left+4,39);
+ doc.setFont("helvetica","bold");doc.text("CORRISPETTIVI MESE",190,29);
+ doc.setFont("helvetica","normal");doc.setFontSize(10);doc.text(monthLabel,190,37);
+ // Sum any multiple records on the same day into one daily register amount.
+ const daily=new Map();
+ for(const r of recordsForMonth){const d=String(r.record_date||"");daily.set(d,(daily.get(d)||0)+(Number(r.corrispettivi)||0));}
+ const startY=55, rowH=6.6, tableW=W-24, dateW=65, amountW=tableW-dateW;
+ doc.setFillColor(...blue);doc.rect(left,startY,tableW,rowH,"F");
+ doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.setFontSize(9);
+ doc.text("DATA",left+4,startY+4.5);doc.text("CORRISPETTIVI",left+dateW+4,startY+4.5);
+ const days=yy&&mm?new Date(yy,mm,0).getDate():Math.max(1,recordsForMonth.length);
+ doc.setTextColor(25,45,65);doc.setFont("helvetica","normal");doc.setFontSize(8);
+ for(let day=1;day<=days;day++){
+  const y=startY+rowH*day;
+  if(day%2===0){doc.setFillColor(...pale);doc.rect(left,y,tableW,rowH,"F");}
+  doc.rect(left,y,dateW,rowH);doc.rect(left+dateW,y,amountW,rowH);
+  const dateKey=yy&&mm?`${yy}-${String(mm).padStart(2,"0")}-${String(day).padStart(2,"0")}`:"";
+  const has=daily.has(dateKey);
+  if(yy&&mm)doc.text(String(day).padStart(2,"0")+"/"+String(mm).padStart(2,"0")+"/"+yy,left+4,y+4.5);
+  else if(recordsForMonth[day-1])doc.text(String(recordsForMonth[day-1].record_date||""),left+4,y+4.5);
+  if(has)doc.text(money(daily.get(dateKey)),left+dateW+4,y+4.5);
+ }
+ doc.setFontSize(7);doc.setTextColor(90,100,110);
+ doc.text("Pag. n. 1",right, startY+rowH*(days+1)+5,{align:"right"});
+}
+
 async function makeBulkPdf(recordList, shopList, mode, tokenForShop, session=null) {
  if(!window.jspdf?.jsPDF) throw new Error("PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
  if(!recordList || !recordList.length) throw new Error("ডাউনলোড করার মতো কোনো হিসাব নেই।");
- const {jsPDF}=window.jspdf, doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
- const grouped=new Map();
- for(const r of recordList){const key=r.shop_id||"default";if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
- let pageStarted=false;
- for(const [shopId,items] of grouped){
+ const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+ const groups=new Map();
+ for(const r of recordList){
+  const key=(r.shop_id||"default")+"|"+String(r.record_date||"").slice(0,7);
+  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);
+ }
+ let first=true;
+ for(const [key,items] of [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0]))){
+  if(!first)doc.addPage();first=false;
+  const shopId=key.split("|")[0],monthKey=key.split("|")[1];
   const shop=shopList.find(x=>x.id===shopId)||shopList[0]||{};
-  items.sort((a,b)=>String(a.record_date||"").localeCompare(String(b.record_date||"")));
-  let y=18;
-  if(pageStarted)doc.addPage();pageStarted=true;
-  const header=()=>{
-   doc.setFont(undefined,"normal");doc.setFontSize(16);doc.text("REGISTRO DEI CORRISPETTIVI",14, y);y+=12;
-   doc.setFontSize(11);doc.text("Negozio: "+String(shop.name||""),14,y);y+=7;
-   doc.text("Indirizzo: "+String(shop.address||""),14,y);y+=7;
-   doc.text("P.IVA: "+String(shop.vat_number||""),14,y);y+=12;
-   doc.setFont(undefined,"bold");doc.text("DATA",14,y);doc.text("CORRISPETTIVI",120,y);y+=3;
-   doc.line(14,y,196,y);y+=8;doc.setFont(undefined,"normal");
-  };
-  header();
-  for(const r of items){
-   if(y>278){doc.addPage();y=18;header();}
-   doc.text(String(r.record_date||""),14,y);
-   doc.text(money(r.corrispettivi),120,y);
-   y+=8;
-  }
+  drawRegisterPage(doc,items,shop,monthKey);
  }
  const stamp=new Date().toISOString().slice(0,10);
  doc.save("registro-corrispettivi-"+stamp+".pdf");
