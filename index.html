@@ -153,59 +153,49 @@ async function downloadImage(recordId,token,mode,session){
 }
 async function makePdf(record,shop,token,mode,session){
  if(!window.jspdf?.jsPDF)throw new Error("PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
- const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"});let y=18;
- doc.setFontSize(18);doc.text("MINIMARKET - CORRISPETTIVI",14,y);y+=12;doc.setFontSize(11);
- const lines=[`Negozio: ${shop.name||""}`,`Indirizzo: ${shop.address||""}`,`P.IVA: ${shop.vat_number||""}`,`Data: ${record.record_date}`,`Numero seriale: ${record.serial_number}`,`CORRISPETTIVI: ${money(record.corrispettivi)}`];
- for(const line of lines){doc.text(line,14,y);y+=8;}
- if(record.notes){doc.text("Note: "+record.notes,14,y);y+=8;}
- if(record.image_path){const url=await getImageUrl(record.id,token,mode,session);const response=await fetch(url);if(!response.ok)throw new Error("PDF-এর জন্য রসিদের ছবি আনা যায়নি");
-  const blob=await response.blob(),dataUrl=await new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(blob);});
-  const fmt=blob.type.includes("png")?"PNG":blob.type.includes("webp")?"WEBP":"JPEG";if(y>245)y=18;doc.text("Immagine della ricevuta:",14,y);y+=5;doc.addImage(dataUrl,fmt,14,y,Math.min(180,doc.getImageProperties(dataUrl).width*0.18),Math.min(110,doc.getImageProperties(dataUrl).height*0.18),"receipt","FAST");
- }
- doc.save(`corrispettivi-${record.record_date}-${String(record.serial_number).replace(/[^a-z0-9_-]/gi,"_")}.pdf`);
+ const {jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"});
+ doc.setFontSize(18);doc.text("REGISTRO DEI CORRISPETTIVI",14,20);
+ doc.setFontSize(11);doc.text("Negozio: "+String(shop.name||""),14,34);
+ doc.text("Indirizzo: "+String(shop.address||""),14,42);
+ doc.text("P.IVA: "+String(shop.vat_number||""),14,50);
+ doc.setFontSize(11);doc.setFont(undefined,"bold");doc.text("DATA",14,67);doc.text("CORRISPETTIVI",120,67);
+ doc.setFont(undefined,"normal");doc.line(14,70,196,70);
+ doc.text(String(record.record_date||""),14,79);doc.text(money(record.corrispettivi),120,79);
+ doc.save("corrispettivi-"+String(record.record_date||"registro")+".pdf");
 }
 
+// Accounting PDF: shop details plus DATA and CORRISPETTIVI only.
+// Receipt images, serial numbers, notes and cumulative totals are deliberately excluded.
 async function makeBulkPdf(recordList, shopList, mode, tokenForShop, session=null) {
  if(!window.jspdf?.jsPDF) throw new Error("PDF লাইব্রেরি লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।");
- if(!recordList.length) throw new Error("ডাউনলোড করার মতো কোনো হিসাব নেই।");
- const {jsPDF}=window.jspdf, doc=new jsPDF({unit:"mm",format:"a4"});
- let first=true;
- for(const r of recordList){
-  if(!first) doc.addPage();
-  first=false;
-  const shop=shopList.find(s=>s.id===r.shop_id) || shopList[0] || {};
+ if(!recordList || !recordList.length) throw new Error("ডাউনলোড করার মতো কোনো হিসাব নেই।");
+ const {jsPDF}=window.jspdf, doc=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+ const grouped=new Map();
+ for(const r of recordList){const key=r.shop_id||"default";if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}
+ let pageStarted=false;
+ for(const [shopId,items] of grouped){
+  const shop=shopList.find(x=>x.id===shopId)||shopList[0]||{};
+  items.sort((a,b)=>String(a.record_date||"").localeCompare(String(b.record_date||"")));
   let y=18;
-  doc.setFontSize(17);doc.text("MINIMARKET - CORRISPETTIVI",14,y);y+=12;
-  doc.setFontSize(11);
-  const lines=[
-   `Negozio: ${shop.name||""}`,
-   `Indirizzo: ${shop.address||""}`,
-   `P.IVA: ${shop.vat_number||""}`,
-   `Data: ${r.record_date}`,
-   `Numero seriale: ${r.serial_number}`,
-   `CORRISPETTIVI: ${money(r.corrispettivi)}`
-  ];
-  for(const line of lines){doc.text(String(line),14,y);y+=8;}
-  if(r.notes){doc.text("Note: "+String(r.notes),14,y);y+=8;}
-  if(r.image_path){
-   const token=mode==="staff" ? tokenForShop : shop.access_token;
-   const url=await getImageUrl(r.id,token,mode,session);
-   const response=await fetch(url);
-   if(!response.ok) throw new Error("রসিদের ছবি PDF-এ যোগ করা যায়নি: "+r.record_date);
-   const blob=await response.blob();
-   const dataUrl=await new Promise((resolve,reject)=>{
-    const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(blob);
-   });
-   const fmt=blob.type.includes("png")?"PNG":blob.type.includes("webp")?"WEBP":"JPEG";
-   const props=doc.getImageProperties(dataUrl);
-   const maxW=180,maxH=115,scale=Math.min(maxW/props.width,maxH/props.height);
-   const w=props.width*scale,h=props.height*scale;
-   if(y+h>282){doc.addPage();y=18;}
-   doc.text("Immagine della ricevuta:",14,y);y+=5;
-   doc.addImage(dataUrl,fmt,14,y,w,h,"receipt-"+r.id,"FAST");
+  if(pageStarted)doc.addPage();pageStarted=true;
+  const header=()=>{
+   doc.setFont(undefined,"normal");doc.setFontSize(16);doc.text("REGISTRO DEI CORRISPETTIVI",14, y);y+=12;
+   doc.setFontSize(11);doc.text("Negozio: "+String(shop.name||""),14,y);y+=7;
+   doc.text("Indirizzo: "+String(shop.address||""),14,y);y+=7;
+   doc.text("P.IVA: "+String(shop.vat_number||""),14,y);y+=12;
+   doc.setFont(undefined,"bold");doc.text("DATA",14,y);doc.text("CORRISPETTIVI",120,y);y+=3;
+   doc.line(14,y,196,y);y+=8;doc.setFont(undefined,"normal");
+  };
+  header();
+  for(const r of items){
+   if(y>278){doc.addPage();y=18;header();}
+   doc.text(String(r.record_date||""),14,y);
+   doc.text(money(r.corrispettivi),120,y);
+   y+=8;
   }
  }
- doc.save("tutti-corrispettivi.pdf");
+ const stamp=new Date().toISOString().slice(0,10);
+ doc.save("registro-corrispettivi-"+stamp+".pdf");
 }
 
 function initStaff(){
