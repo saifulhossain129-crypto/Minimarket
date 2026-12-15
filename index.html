@@ -94,6 +94,23 @@ const $=id=>document.getElementById(id);
 let shops=[],records=[],staffShop={},activeShopId=null;
 const params=new URLSearchParams(location.search),shopToken=params.get("shop");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function compareSerial(a,b){
+ const x=String(a??"").trim(),y=String(b??"").trim();
+ // Serial values are compared naturally: 1, 2, 10 (not 1, 10, 2).
+ const natural=x.localeCompare(y,undefined,{numeric:true,sensitivity:"base"});
+ if(natural!==0)return natural;
+ // Keep values such as 01 and 1 deterministic rather than depending on API order.
+ return x.localeCompare(y,undefined,{sensitivity:"base"});
+}
+function sortRecordsOldestFirst(items){
+ return [...(items||[])].sort((a,b)=>{
+  const dateOrder=String(a.record_date||"").localeCompare(String(b.record_date||""));
+  if(dateOrder!==0)return dateOrder;
+  const serialOrder=compareSerial(a.serial_number,b.serial_number);
+  if(serialOrder!==0)return serialOrder;
+  return String(a.created_at||a.id||"").localeCompare(String(b.created_at||b.id||""));
+ });
+}
 const money=n=>new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
 const setMessage=(el,msg,ok=false)=>{el.textContent=msg;el.className=ok?"ok":"err";};
 
@@ -226,7 +243,7 @@ function initStaff(){
  $("adminArea").classList.add("hidden");$("staff").classList.remove("hidden");$("staffHistory").classList.remove("hidden");
  $("staffFiles").addEventListener("change",async e=>{const f=e.target.files[0];$("staffPreview").replaceChildren();if(f){const im=document.createElement("img");im.className="receipt";im.src=URL.createObjectURL(f);$("staffPreview").append(im);await readReceipt(f,$("staffOcrMsg"),{date:$("staffDate"),serial:$("staffSerial"),amount:$("staffAmount")});}});
  async function loadHistory(){
-  try{const d=await staffApi({action:"list"});const list=Array.isArray(d.records)?d.records:[];window.staffPdfRecords=list;staffShop=d.shop_details||{name:d.shop||"",address:"",vat_number:""};
+  try{const d=await staffApi({action:"list"});const list=sortRecordsOldestFirst(Array.isArray(d.records)?d.records:[]);window.staffPdfRecords=list;staffShop=d.shop_details||{name:d.shop||"",address:"",vat_number:""};
    $("staffSummary").textContent="মোট হিসাব: "+list.length+"টি"+(list.length?" · সর্বশেষ তারিখ: "+(list.map(x=>x.record_date).sort().reverse()[0]||"—"):"");
    $("staffHistoryList").innerHTML=list.length?list.map(r=>`<div class="historyItem"><div><b>${esc(r.record_date)}</b><br>Serial: ${esc(r.serial_number)} · ${money(r.corrispettivi)}</div><div class="historyActions"><button class="alt" data-view="${esc(r.id)}">ছবি দেখুন</button><button class="alt" data-imgdl="${esc(r.id)}">ছবি ডাউনলোড</button><button class="alt" data-edit="${esc(r.id)}">Edit</button></div></div>`).join(""):"এখনো কোনো হিসাব জমা হয়নি।";
    $("staffHistoryList").querySelectorAll("[data-view]").forEach(b=>b.onclick=async()=>{try{window.open(await getImageUrl(b.dataset.view,shopToken,"staff"),"_blank","noopener");}catch(e){alert(e.message);}});
@@ -242,7 +259,7 @@ $("staffHistoryList").querySelectorAll("[data-edit]").forEach(b=>b.onclick=async
 async function adminRequest(payload,file=null){const {data:{session},error}=await db.auth.getSession();if(error||!session)throw new Error("Admin session শেষ হয়েছে। আবার Login করুন।");const fd=new FormData();Object.entries(payload).forEach(([k,v])=>{if(v!==undefined&&v!==null)fd.append(k,String(v));});if(file)fd.append("file",file);fd.append("mode","admin");return invokeFunction(fd,{mode:"admin",session});}
 async function refresh(){
  const a=await db.from("shops").select("*").order("created_at");if(a.error)throw new Error("দোকান লোড হয়নি: "+a.error.message);shops=a.data||[];
- const b=await db.from("records").select("*").order("record_date",{ascending:false});if(b.error)throw new Error("হিসাব লোড হয়নি: "+b.error.message);records=b.data||[];render();
+ const b=await db.from("records").select("*").order("record_date",{ascending:true});if(b.error)throw new Error("হিসাব লোড হয়নি: "+b.error.message);records=b.data||[];render();
 }
 function render(){
  $("shops").innerHTML=shops.map(s=>`<div class="shop"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.address)} · P.IVA ${esc(s.vat_number)}</span><br><img width="115" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin+location.pathname+"?shop="+s.access_token)}"><br><button class="alt" data-shop-records="${esc(s.id)}">হিসাব দেখুন</button><button class="alt" data-copy="${esc(s.access_token)}">QR লিংক কপি</button><button class="alt" data-delete-shop="${esc(s.id)}">দোকান মুছুন</button></div>`).join("")||"এখনো দোকান যোগ হয়নি।";
@@ -263,7 +280,7 @@ function openShopRecords(shopId){
 }
 function renderShopRecords(){
  const shop=shops.find(s=>s.id===activeShopId);if(!shop)return;
- const list=records.filter(r=>r.shop_id===activeShopId).sort((a,b)=>String(b.record_date).localeCompare(String(a.record_date)));
+ const list=sortRecordsOldestFirst(records.filter(r=>r.shop_id===activeShopId));
  $("shopRecords").innerHTML=list.map(r=>`<tr><td>${esc(r.record_date)}</td><td>${esc(r.serial_number)}</td><td>${money(r.corrispettivi)}</td><td>${r.image_path?`<button class="alt" data-image="${esc(r.id)}">ছবি দেখুন</button><button class="alt" data-imgdl="${esc(r.id)}">ডাউনলোড</button>`:"—"}</td><td><button data-delete-record="${esc(r.id)}">মুছুন</button></td></tr>`).join("");
  $("shopRecordsEmpty").classList.toggle("hidden",list.length>0);
  $("shopRecords").querySelectorAll("[data-image]").forEach(b=>b.onclick=()=>viewImage(b.dataset.image));
