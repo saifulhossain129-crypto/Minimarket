@@ -51,7 +51,17 @@ input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:bo
 <label>দৈনিক CORRISPETTIVI (€)</label><input id="amount" type="number" step=".01" min="0" required>
 <label>TOT. CUMULATIVI (€) — শুধু Admin-এর জন্য (ঐচ্ছিক)</label><input id="cumulative" type="number" step=".01" min="0">
 <label>নোট</label><input id="notes"><button id="recordSubmit">হিসাব ও ছবি সংরক্ষণ</button></form><p id="recordMsg" aria-live="polite"></p></div>
-<div class="card"><h3>হিসাবের তালিকা</h3><div style="overflow:auto"><table><thead><tr><th>দোকান</th><th>তারিখ</th><th>Serial</th><th>Corrispettivi</th><th>ফাইল</th><th></th></tr></thead><tbody id="records"></tbody></table></div><button id="allRecordsPdf">সব হিসাব একসাথে PDF ডাউনলোড</button><button id="csv" class="alt">CSV Export</button></div>
+<section id="shopRecordsPanel" class="card hidden">
+<h3 id="shopRecordsTitle">দোকানের হিসাব</h3>
+<p id="shopRecordsInfo" class="muted"></p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+<button type="button" id="shopRecordsBack" class="alt">← দোকানের তালিকায় ফিরুন</button>
+<button type="button" id="shopRecordsPdf">এই দোকানের PDF ডাউনলোড</button>
+<button type="button" id="shopRecordsCsv" class="alt">এই দোকানের CSV ডাউনলোড</button>
+</div>
+<div style="overflow:auto"><table><thead><tr><th>তারিখ</th><th>Serial</th><th>Corrispettivi</th><th>ফাইল</th><th>কাজ</th></tr></thead><tbody id="shopRecords"></tbody></table></div>
+<p id="shopRecordsEmpty" class="muted hidden">এই দোকানে এখনো কোনো হিসাব জমা হয়নি।</p>
+</section>
 </section></div></main>
 <script>
 "use strict";
@@ -61,7 +71,7 @@ const ADMIN="saifulhossain129@gmail.com";
 const FUNCTION_URL=SUPABASE_URL+"/functions/v1/staff-upload";
 const db=window.supabase.createClient(SUPABASE_URL,KEY);
 const $=id=>document.getElementById(id);
-let shops=[],records=[],staffShop={};
+let shops=[],records=[],staffShop={},activeShopId=null;
 const params=new URLSearchParams(location.search),shopToken=params.get("shop");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"}).format(Number(n)||0);
@@ -201,13 +211,33 @@ async function refresh(){
  const b=await db.from("records").select("*").order("record_date",{ascending:false});if(b.error)throw new Error("হিসাব লোড হয়নি: "+b.error.message);records=b.data||[];render();
 }
 function render(){
- $("shops").innerHTML=shops.map(s=>`<div class="shop"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.address)} · P.IVA ${esc(s.vat_number)}</span><br><img width="115" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin+location.pathname+"?shop="+s.access_token)}"><br><button class="alt" data-copy="${esc(s.access_token)}">QR লিংক কপি</button><button class="alt" data-delete-shop="${esc(s.id)}">দোকান মুছুন</button></div>`).join("")||"এখনো দোকান যোগ হয়নি।";
- $("shops").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyLink(b.dataset.copy));$("shops").querySelectorAll("[data-delete-shop]").forEach(b=>b.onclick=()=>delShop(b.dataset.deleteShop));
+ $("shops").innerHTML=shops.map(s=>`<div class="shop"><b>${esc(s.name)}</b><br><span class="muted">${esc(s.address)} · P.IVA ${esc(s.vat_number)}</span><br><img width="115" alt="QR" src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(location.origin+location.pathname+"?shop="+s.access_token)}"><br><button class="alt" data-shop-records="${esc(s.id)}">হিসাব দেখুন</button><button class="alt" data-copy="${esc(s.access_token)}">QR লিংক কপি</button><button class="alt" data-delete-shop="${esc(s.id)}">দোকান মুছুন</button></div>`).join("")||"এখনো দোকান যোগ হয়নি।";
+ $("shops").querySelectorAll("[data-shop-records]").forEach(b=>b.onclick=()=>openShopRecords(b.dataset.shopRecords));
+ $("shops").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>copyLink(b.dataset.copy));
+ $("shops").querySelectorAll("[data-delete-shop]").forEach(b=>b.onclick=()=>delShop(b.dataset.deleteShop));
  $("shopSelect").innerHTML=shops.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
- $("records").innerHTML=records.map(r=>`<tr><td>${esc(shops.find(s=>s.id===r.shop_id)?.name||"")}</td><td>${esc(r.record_date)}</td><td>${esc(r.serial_number)}</td><td>${money(r.corrispettivi)}</td><td>${r.image_path?`<button class="alt" data-image="${esc(r.id)}">ছবি</button><button class="alt" data-imgdl="${esc(r.id)}">ডাউনলোড</button>`:"—"}</td><td><button data-delete-record="${esc(r.id)}">মুছুন</button></td></tr>`).join("");
- $("records").querySelectorAll("[data-image]").forEach(b=>b.onclick=()=>viewImage(b.dataset.image));$("records").querySelectorAll("[data-imgdl]").forEach(b=>b.onclick=async()=>{try{const r=records.find(x=>x.id===b.dataset.imgdl),s=shops.find(x=>x.id===r.shop_id);await downloadImage(r.id,s.access_token,"admin",await currentSession());}catch(e){alert(e.message);}});
-$("records").querySelectorAll("[data-delete-record]").forEach(b=>b.onclick=()=>delRecord(b.dataset.deleteRecord));
+ if(activeShopId && !$("shopRecordsPanel").classList.contains("hidden")) renderShopRecords();
 }
+function openShopRecords(shopId){
+ const shop=shops.find(s=>s.id===shopId);if(!shop)return;
+ activeShopId=shopId;
+ $("shopRecordsPanel").classList.remove("hidden");
+ $("shopRecordsTitle").textContent=shop.name+" — হিসাব";
+ $("shopRecordsInfo").textContent=(shop.address||"")+ (shop.vat_number?" · P.IVA "+shop.vat_number:"");
+ renderShopRecords();
+ $("shopRecordsPanel").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function renderShopRecords(){
+ const shop=shops.find(s=>s.id===activeShopId);if(!shop)return;
+ const list=records.filter(r=>r.shop_id===activeShopId).sort((a,b)=>String(b.record_date).localeCompare(String(a.record_date)));
+ $("shopRecords").innerHTML=list.map(r=>`<tr><td>${esc(r.record_date)}</td><td>${esc(r.serial_number)}</td><td>${money(r.corrispettivi)}</td><td>${r.image_path?`<button class="alt" data-image="${esc(r.id)}">ছবি দেখুন</button><button class="alt" data-imgdl="${esc(r.id)}">ডাউনলোড</button>`:"—"}</td><td><button data-delete-record="${esc(r.id)}">মুছুন</button></td></tr>`).join("");
+ $("shopRecordsEmpty").classList.toggle("hidden",list.length>0);
+ $("shopRecords").querySelectorAll("[data-image]").forEach(b=>b.onclick=()=>viewImage(b.dataset.image));
+ $("shopRecords").querySelectorAll("[data-imgdl]").forEach(b=>b.onclick=async()=>{try{const r=list.find(x=>x.id===b.dataset.imgdl);await downloadImage(r.id,shop.access_token,"admin",await currentSession());}catch(e){alert(e.message);}});
+ $("shopRecords").querySelectorAll("[data-delete-record]").forEach(b=>b.onclick=()=>delRecord(b.dataset.deleteRecord));
+ $("shopRecordsInfo").textContent=(shop.address||"")+(shop.vat_number?" · P.IVA "+shop.vat_number:"")+` · মোট হিসাব: ${list.length}টি · সর্বমোট: ${money(list.reduce((sum,r)=>sum+Number(r.corrispettivi||0),0))}`;
+}
+
 async function currentSession(){const {data:{session}}=await db.auth.getSession();return session;}
 async function copyLink(token){const url=location.origin+location.pathname+"?shop="+token;try{await navigator.clipboard.writeText(url);alert("QR লিংক কপি হয়েছে");}catch{prompt("এই লিংক কপি করুন:",url);}}
 async function viewImage(id){try{const r=records.find(x=>x.id===id),s=r&&shops.find(x=>x.id===r.shop_id);if(!s)throw new Error("দোকান খুঁজে পাওয়া যায়নি");window.open(await getImageUrl(id,s.access_token,"admin",await currentSession()),"_blank","noopener");}catch(e){alert("ছবি খোলা যায়নি: "+e.message);}}
@@ -221,8 +251,9 @@ function initAdmin(){
  $("adminPhoto").onchange=async e=>{const f=e.target.files[0];if(f){const preview=$("adminOcrMsg");await readReceipt(f,preview,{date:$("date"),serial:$("serial"),amount:$("amount")});}};
  $("recordForm").onsubmit=async e=>{e.preventDefault();const shop=shops.find(s=>s.id===$("shopSelect").value),file=$("adminPhoto").files[0];if(!shop||!file){setMessage($("recordMsg"),"দোকান ও রসিদের ছবি নির্বাচন করুন।");return;}if(!file.type.startsWith("image/")||file.size>10*1024*1024){setMessage($("recordMsg"),"ছবি সর্বোচ্চ ১০ MB হতে হবে।");return;}if(!$("serial").value.trim()){setMessage($("recordMsg"),"রসিদের আসল সিরিয়াল নম্বর লিখুন।");$("serial").focus();return;}
   $("recordSubmit").disabled=true;$("recordMsg").textContent="জমা হচ্ছে…";try{await adminRequest({shop_token:shop.access_token,record_date:$("date").value,serial_number:$("serial").value.trim(),corrispettivi:$("amount").value,cumulative_total:$("cumulative").value||"",notes:$("notes").value.trim()},file);e.target.reset();$("adminOcrMsg").textContent="";setMessage($("recordMsg"),"হিসাব ও ছবি সংরক্ষণ হয়েছে।",true);await refresh();}catch(err){setMessage($("recordMsg"),err.message);}finally{$("recordSubmit").disabled=false;}};
- $("csv").onclick=()=>{const rows=[["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],...records.map(r=>[shops.find(s=>s.id===r.shop_id)?.name||"",r.record_date,r.serial_number,r.corrispettivi,r.notes||""])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="corrispettivi.csv";a.click();URL.revokeObjectURL(a.href);};
- $("allRecordsPdf").onclick=async()=>{const b=$("allRecordsPdf");b.disabled=true;try{await makeBulkPdf(records,shops,"admin",null,await currentSession());}catch(e){alert(e.message);}finally{b.disabled=false;}};
+ $("shopRecordsBack").onclick=()=>{$("shopRecordsPanel").classList.add("hidden");activeShopId=null;$("shops").scrollIntoView({behavior:"smooth",block:"start"});};
+ $("shopRecordsPdf").onclick=async()=>{const b=$("shopRecordsPdf"),shop=shops.find(x=>x.id===activeShopId);if(!shop)return;b.disabled=true;try{const list=records.filter(r=>r.shop_id===activeShopId);await makeBulkPdf(list,[shop],"admin",null,await currentSession());}catch(e){alert(e.message);}finally{b.disabled=false;}};
+ $("shopRecordsCsv").onclick=()=>{const shop=shops.find(x=>x.id===activeShopId);if(!shop)return;const list=records.filter(r=>r.shop_id===activeShopId);const rows=[["Shop","Date","Serial","CORRISPETTIVI EUR","Notes"],...list.map(r=>[shop.name,r.record_date,r.serial_number,r.corrispettivi,r.notes||""])];const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="corrispettivi-"+String(shop.name).replace(/[^a-z0-9_-]/gi,"_")+".csv";a.click();URL.revokeObjectURL(a.href);};
  db.auth.onAuthStateChange((_event,session)=>{if(!session){$("app").classList.add("hidden");$("login").classList.remove("hidden");}});startAdmin();
 }
 async function showAdmin(email){$("login").classList.add("hidden");$("app").classList.remove("hidden");$("who").textContent="Admin: "+email;await refresh();}
