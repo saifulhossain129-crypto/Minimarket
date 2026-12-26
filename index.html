@@ -8,7 +8,14 @@
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:linear-gradient(180deg,#eaf6ef 0,#f6faf7 260px,var(--bg) 100%);color:var(--ink)}
 header{background:linear-gradient(120deg,var(--green-dark),#0b8b63);color:#fff;padding:26px max(18px,calc((100% - 1040px)/2));box-shadow:0 8px 26px rgba(6,78,59,.18)}header h2{margin:0 0 5px;font-size:clamp(21px,4vw,29px);letter-spacing:-.4px}header h2:before{content:"🛒 ";}header> :last-child{opacity:.88;font-size:14px}
 main{max-width:1040px;margin:26px auto;padding:0 16px 50px}.card{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0;box-shadow:var(--shadow)}.card h3{margin:0 0 16px;font-size:19px;color:var(--green-dark);letter-spacing:-.2px}.card h3:after{content:"";display:block;width:42px;height:3px;background:#a6dfc2;border-radius:4px;margin-top:8px}
-input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:border-color .18s,box-shadow .18s,transform .18s}input,select{width:100%;margin:6px 0 14px;padding:13px 14px;border:1px solid #d5e2da;background:#fbfdfb;color:var(--ink);outline:none}input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(8,118,83,.12)}input[type=file]{padding:10px;background:#f7fbf8}button{background:var(--green);color:#fff;border:0;cursor:pointer;margin:5px 4px 5px 0;padding:11px 16px;font-weight:650;box-shadow:0 4px 10px rgba(8,118,83,.12)}button:hover{background:var(--green-dark);transform:translateY(-1px)}button:active{transform:translateY(0)}button:disabled{opacity:.55;cursor:not-allowed;transform:none}.alt{background:var(--mint);color:var(--green-dark);box-shadow:none}.alt:hover{background:#d6f0e2;color:var(--green-dark)}
+input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:border-color .18s,box-shadow .18s,transform .18s}input,select{width:100%;margin:6px 0 14px;padding:13px 14px;border:1px solid #d5e2da;background:#fbfdfb;color:var(--ink);outline:none}input:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(8,118,83,.12)}input[type=file]{padding:10px;background:#f7fbf8}
+.upload-options{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 14px}
+.upload-choice{display:flex;align-items:center;justify-content:center;gap:9px;min-height:54px;padding:12px 16px;border:1px solid #cfe7d8;border-radius:14px;background:#f1faf5;color:var(--green-dark);font-weight:700;box-shadow:none;flex:1 1 190px}
+.upload-choice:hover{background:#e2f4e9;color:var(--green-dark);border-color:#9bd4b2}
+.upload-choice svg{width:23px;height:23px;flex:0 0 23px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.upload-choice:focus-visible{outline:3px solid rgba(8,118,83,.25);outline-offset:2px}
+.file-picker-hidden{display:none!important}
+@media(max-width:440px){.upload-options{gap:8px}.upload-choice{flex-basis:100%;min-height:50px}}button{background:var(--green);color:#fff;border:0;cursor:pointer;margin:5px 4px 5px 0;padding:11px 16px;font-weight:650;box-shadow:0 4px 10px rgba(8,118,83,.12)}button:hover{background:var(--green-dark);transform:translateY(-1px)}button:active{transform:translateY(0)}button:disabled{opacity:.55;cursor:not-allowed;transform:none}.alt{background:var(--mint);color:var(--green-dark);box-shadow:none}.alt:hover{background:#d6f0e2;color:var(--green-dark)}
 .hidden{display:none}.muted{color:var(--muted);font-size:13px}.shop,.historyItem{padding:16px;border:1px solid var(--line);border-radius:15px;margin:11px 0;background:#fcfefc}.shop b{font-size:16px;color:var(--green-dark)}.shop img{display:block;border:1px solid var(--line);border-radius:12px;padding:5px;background:#fff;margin:12px 0}.ok{color:#08733f;background:#eaf8ef;border:1px solid #ccebd7;padding:10px 12px;border-radius:10px}.err{color:#a32222;background:#fff0ef;border:1px solid #f2d1ce;padding:10px 12px;border-radius:10px}img.receipt{max-width:180px;max-height:230px;object-fit:contain;border:1px solid var(--line);border-radius:12px;margin:8px 0;padding:4px;background:#fff}
 .historyItem{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.historyActions{display:flex;gap:5px;flex-wrap:wrap}table{width:100%;border-collapse:separate;border-spacing:0;min-width:650px}td,th{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:14px}th{background:#f0f8f3;color:var(--green-dark);font-weight:700}tr:last-child td{border-bottom:0}#records tr:hover td{background:#fbfefc}
 #who{font-weight:650;color:var(--green-dark)}#logout{float:right}.card:after{content:"";display:block;clear:both}
@@ -34,8 +41,18 @@ input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:bo
 <p class="muted">ছবি শুধু রসিদ হিসেবে সংরক্ষণ হবে। তারিখ, সিরিয়াল নম্বর ও টাকার পরিমাণ নিজে লিখে জমা দিন।</p>
 <form id="staffForm">
 <label>রসিদের ছবি</label>
-<label for="staffGallery">গ্যালারি থেকে ছবি নির্বাচন করুন</label><input id="staffGallery" type="file" accept="image/jpeg,image/png,image/webp">
-<label for="staffCamera">ক্যামেরা দিয়ে ছবি তুলুন</label><input id="staffCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+<div class="upload-options">
+  <button type="button" class="upload-choice" id="staffGalleryButton" aria-label="গ্যালারি থেকে ছবি নির্বাচন করুন">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path><path d="M3 15l4-4 3 3"></path></svg>
+    <span>গ্যালারি থেকে ছবি</span>
+  </button>
+  <button type="button" class="upload-choice" id="staffCameraButton" aria-label="ক্যামেরা খুলুন">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H10L8.5 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5L14 4Z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+    <span>ক্যামেরা খুলুন</span>
+  </button>
+</div>
+<input class="file-picker-hidden" id="staffGallery" type="file" accept="image/jpeg,image/png,image/webp">
+<input class="file-picker-hidden" id="staffCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
 <label>তারিখ</label><input id="staffDate" type="date" required>
 <label>আসল রসিদ Serial Number</label><input id="staffSerial" maxlength="100" placeholder="রসিদ থেকে সিরিয়াল লিখুন" required>
 <label>দৈনিক CORRISPETTIVI (€)</label><input id="staffAmount" type="text" inputmode="decimal" placeholder="125.50 অথবা 125,50" required>
@@ -54,8 +71,19 @@ input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:bo
 <div class="card"><h3>দোকানের তালিকা ও QR</h3><div id="shops"></div></div>
 <div class="card"><h3>নতুন হিসাব যোগ করুন</h3><form id="recordForm">
 <label>দোকান</label><select id="shopSelect" required></select>
-<label>গ্যালারি থেকে রসিদের ছবি নির্বাচন করুন</label><input id="adminGallery" type="file" accept="image/jpeg,image/png,image/webp">
-<label>ক্যামেরা দিয়ে রসিদের ছবি তুলুন</label><input id="adminCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+<label>রসিদের ছবি</label>
+<div class="upload-options">
+  <button type="button" class="upload-choice" id="adminGalleryButton" aria-label="গ্যালারি থেকে ছবি নির্বাচন করুন">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path><path d="M3 15l4-4 3 3"></path></svg>
+    <span>গ্যালারি থেকে ছবি</span>
+  </button>
+  <button type="button" class="upload-choice" id="adminCameraButton" aria-label="ক্যামেরা খুলুন">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H10L8.5 6H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5L14 4Z"></path><circle cx="12" cy="13" r="3.5"></circle></svg>
+    <span>ক্যামেরা খুলুন</span>
+  </button>
+</div>
+<input class="file-picker-hidden" id="adminGallery" type="file" accept="image/jpeg,image/png,image/webp">
+<input class="file-picker-hidden" id="adminCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
 <label>তারিখ</label><input id="date" type="date" required>
 <label>আসল রসিদ Serial Number</label><input id="serial" maxlength="100" placeholder="রসিদ থেকে সিরিয়াল লিখুন" required>
 <label>দৈনিক CORRISPETTIVI (€)</label><input id="amount" type="text" inputmode="decimal" placeholder="125.50 অথবা 125,50" required>
@@ -111,6 +139,8 @@ function startStaffAfterPin(){
  $("staffPinPanel").classList.add("hidden");$("adminArea").classList.add("hidden");$("staff").classList.remove("hidden");$("staffHistory").classList.remove("hidden");
  $("staffPinLogout").onclick=()=>{sessionStorage.removeItem("minimarket_staff_session_"+shopToken);staffSession="";$("staff").classList.add("hidden");$("staffHistory").classList.add("hidden");$("staffPinPanel").classList.remove("hidden");$("staffPinInput").value="";$("staffPinMsg").textContent="আবার প্রবেশ করতে ৩ সংখ্যার PIN দিন।";};
  let staffSelectedFile=null;
+ $("staffGalleryButton").addEventListener("click",()=>$("staffGallery").click());
+ $("staffCameraButton").addEventListener("click",()=>$("staffCamera").click());
  function showStaffPreview(file){$("staffPreview").replaceChildren();if(file){const im=document.createElement("img");im.className="receipt";im.src=URL.createObjectURL(file);$("staffPreview").append(im);}}
  $("staffGallery").addEventListener("change",()=>{const f=$("staffGallery").files[0];if(!f)return;staffSelectedFile=f;$("staffCamera").value="";showStaffPreview(f);});
  $("staffCamera").addEventListener("change",()=>{const f=$("staffCamera").files[0];if(!f)return;staffSelectedFile=f;$("staffGallery").value="";showStaffPreview(f);});
@@ -166,6 +196,8 @@ async function createShopImagesPdf(){
 }
 function initAdmin(){
  let adminSelectedFile=null;
+ $("adminGalleryButton").addEventListener("click",()=>$("adminGallery").click());
+ $("adminCameraButton").addEventListener("click",()=>$("adminCamera").click());
  $("adminGallery").addEventListener("change",()=>{const f=$("adminGallery").files[0];if(!f)return;adminSelectedFile=f;$("adminCamera").value="";});
  $("adminCamera").addEventListener("change",()=>{const f=$("adminCamera").files[0];if(!f)return;adminSelectedFile=f;$("adminGallery").value="";});
  $("loginForm").onsubmit=async e=>{e.preventDefault();$("loginButton").disabled=true;$("loginMsg").textContent="লগইন হচ্ছে…";try{const {data,error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;if(data.user.email?.toLowerCase()!==ADMIN){await db.auth.signOut();throw new Error("এই ইমেইল Admin হিসেবে অনুমোদিত নয়।");}await showAdmin(data.user.email);}catch(err){$("loginMsg").textContent=err.message;}finally{$("loginButton").disabled=false;}};
