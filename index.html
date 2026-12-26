@@ -27,6 +27,60 @@ input,select,button{font:inherit;border-radius:12px;max-width:100%;transition:bo
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+/* Minimarket app-style visual refresh: presentation only; original IDs and logic stay intact. */
+<style id="minimarket-app-refresh">
+:root{--green:#087653;--green-dark:#064e3b;--mint:#e8f7f0;--bg:#f2f7f4;--ink:#172b23;--muted:#687a70;--line:#dce9e1;--white:#fff;--shadow:0 10px 28px rgba(13,72,48,.075)}
+body{min-height:100vh;background:radial-gradient(ellipse at 12% 0%,rgba(160,225,190,.25),transparent 34%),linear-gradient(180deg,#edf7f1 0,#f7faf8 340px,#f2f7f4 100%);letter-spacing:.005em}
+header{position:relative;overflow:hidden;padding-top:30px;padding-bottom:30px;background:linear-gradient(118deg,#064e3b 0%,#087653 58%,#13a477 100%)}
+header:after{content:"";position:absolute;width:210px;height:210px;border:1px solid rgba(255,255,255,.13);border-radius:50%;right:-65px;top:-105px;box-shadow:0 0 0 24px rgba(255,255,255,.045),0 0 0 48px rgba(255,255,255,.035);pointer-events:none}
+header h2{position:relative;z-index:1;font-size:clamp(22px,4vw,30px);font-weight:800;letter-spacing:-.7px}
+header> :last-child{position:relative;z-index:1;max-width:680px}
+main{max-width:980px;margin:25px auto 42px}
+.card{position:relative;border:1px solid rgba(210,229,218,.95);border-radius:22px;padding:clamp(17px,3vw,25px);box-shadow:0 8px 26px rgba(24,73,49,.055);transition:box-shadow .2s,border-color .2s}
+.card:hover{box-shadow:0 12px 30px rgba(24,73,49,.085);border-color:#c8e1d2}
+.card h3{font-size:clamp(17px,2.4vw,20px);font-weight:800;letter-spacing:-.35px;margin-bottom:18px}
+.card h3:after{height:4px;width:38px;margin-top:9px}
+label{display:block;font-size:13px;font-weight:750;color:#365b49;margin:9px 0 3px}
+input,select{min-height:47px;border:1px solid #d5e4db;border-radius:13px;background:#fbfdfb;padding:12px 14px;font-size:15px}
+input:hover,select:hover{border-color:#b8d7c5}
+input:focus,select:focus{border-color:#0b8b63;box-shadow:0 0 0 4px rgba(8,118,83,.10)}
+input[type=file]{min-height:0}
+button{min-height:43px;border-radius:13px;padding:11px 16px;font-weight:750;letter-spacing:.005em;box-shadow:0 5px 13px rgba(8,118,83,.13)}
+button:hover{box-shadow:0 7px 16px rgba(8,118,83,.18)}
+button.alt{border:1px solid #d2e9db;background:#eff8f2;color:#075b40;box-shadow:none}
+button.alt:hover{background:#e2f3e9;border-color:#b9ddc7}
+.upload-choice{min-height:58px;border-radius:15px;background:linear-gradient(180deg,#f6fcf8,#edf8f1);border-color:#d1e9da}
+.shop,.historyItem{border:1px solid #e0ebe4;border-radius:16px;background:linear-gradient(180deg,#fff,#fbfefc);padding:17px}
+.shop{box-shadow:0 3px 12px rgba(24,73,49,.035)}
+.shop b{font-size:16px}
+.ok,.err{border-radius:13px;padding:12px 14px;font-weight:600}
+.image-pdf-box{border-radius:18px;background:linear-gradient(145deg,#f1faf4,#fff);border-color:#d4e9dc;padding:19px}
+.image-pdf-box h4{font-weight:800}
+.image-pdf-box .delete-check{border-radius:13px;line-height:1.45}
+#who{display:inline-flex;align-items:center;min-height:40px;padding:7px 12px;border-radius:12px;background:#eff8f2}
+#logout{float:right}
+#staffPinInput{max-width:220px;letter-spacing:.35em;font-size:22px;font-weight:800;text-align:center}
+#staffPinSubmit{display:block}
+#staffPreview{margin:10px 0}
+img.receipt{max-width:min(100%,230px);max-height:280px;box-shadow:0 4px 14px rgba(20,50,35,.07)}
+.historyItem{margin:12px 0}
+.historyActions button{min-height:39px}
+table{border-spacing:0;border-collapse:separate;overflow:hidden;border-radius:13px}
+th:first-child{border-top-left-radius:12px}th:last-child{border-top-right-radius:12px}
+td,th{padding:13px 12px}
+#records tr:hover td{background:#f4faf6}
+:focus-visible{outline:3px solid rgba(8,118,83,.28);outline-offset:2px}
+@media(max-width:640px){
+ header{padding:23px 17px 25px}main{margin:13px auto 28px;padding:0 10px 26px}.card{padding:17px 15px;border-radius:18px;margin:11px 0}.card h3{margin-bottom:15px}.card h3:after{margin-top:7px}
+ button{min-height:44px;padding:10px 13px}.upload-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}.upload-choice{min-width:0;flex:auto;min-height:62px;padding:10px 8px;font-size:13px;flex-direction:column;gap:3px}.upload-choice svg{width:21px;height:21px}
+ #logout{float:right;margin:0}.historyItem{padding:14px}.historyActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.historyActions button{width:100%;margin:0}
+ .image-pdf-box{padding:15px}.image-pdf-box .delete-check{font-size:13px}
+}
+@media(max-width:380px){.upload-options{grid-template-columns:1fr}.upload-choice{flex-direction:row;min-height:50px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+</style>
+
 </head>
 <body>
 <header><h2>Minimarket • Registro Corrispettivi</h2>Gestione negozi e registrazione corrispettivi</header>
