@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="bn">
 <head>
@@ -121,8 +122,6 @@ button{padding:11px 13px}
 <div id="staffSummary" class="archive-summary"></div>
 </div>
 <div id="staffHistoryList">লোড হচ্ছে…</div>
-<label>হিসাবের PDF-এর মাস নির্বাচন করুন</label>
-<input id="staffPdfMonth" type="month">
 <button id="staffAllPdf">নির্বাচিত মাসের হিসাবের PDF ডাউনলোড</button>
 </section>
 
@@ -202,8 +201,6 @@ P.IVA<input id="vat" required>
 <div id="shopRecordsMonthSummary" class="archive-summary"></div>
 </div>
 
-<label>হিসাবের PDF-এর মাস নির্বাচন করুন</label>
-<input id="shopRegisterPdfMonth" type="month">
 <button type="button" id="shopRecordsPdf">📄 নির্বাচিত মাসের হিসাবের PDF</button>
 <button type="button" id="shopRecordsCsv" class="alt">📊 নির্বাচিত মাসের CSV হিসাব</button>
 
@@ -615,8 +612,6 @@ function startStaffAfterPin(){
  }
 
  $("staffHistoryMonth").value=localMonth();
- $("staffPdfMonth").value=localMonth();
-
  $("staffHistoryMonth").onchange=loadHistory;
 
  $("staffForm").onsubmit=async e=>{
@@ -642,7 +637,8 @@ function startStaffAfterPin(){
 
  $("staffAllPdf").onclick=async()=>{
   try{
-   await makeBulkPdf(window.staffPdfRecords||[],[staffShop],$("staffPdfMonth").value);
+   const month=$("staffHistoryMonth").value;
+   await makeBulkPdf(window.staffPdfRecords||[],[staffShop],month);
   }catch(e){alert(e.message);}
  };
 
@@ -708,7 +704,6 @@ function openShopRecords(id){
 
  $("shopRecordsTitle").textContent=s.name+" — হিসাব";
  $("shopRecordsMonth").value=localMonth();
- $("shopRegisterPdfMonth").value=localMonth();
  $("shopImagePdfMonth").value=localMonth();
 
  renderShopRecords();
@@ -963,7 +958,7 @@ async function createShopImagesPdf(){
 
  try{
   const session=await currentSession();
-  if(!session)throw new Error("Admin session শেষ হয়েছে। আবার Login করুন。");
+  if(!session)throw new Error("Admin session শেষ হয়েছে। আবার Login করুন।");
 
   const ids=await makeShopImagesPdf(shop,month,layout,session);
   msg.className="ok";
@@ -1136,7 +1131,6 @@ function initAdmin(){
  };
 
  $("shopRecordsMonth").value=localMonth();
- $("shopRegisterPdfMonth").value=localMonth();
  $("shopImagePdfMonth").value=localMonth();
 
  $("shopRecordsMonth").onchange=renderShopRecords;
@@ -1152,10 +1146,11 @@ function initAdmin(){
   const s=shops.find(x=>x.id===activeShopId);
   if(!s)return;
   try{
+   const month=$("shopRecordsMonth").value;
    await makeBulkPdf(
     records.filter(r=>r.shop_id===activeShopId),
     [s],
-    $("shopRegisterPdfMonth").value
+    month
    );
   }catch(e){alert(e.message);}
  };
